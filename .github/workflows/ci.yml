@@ -26,8 +26,21 @@ jobs:
       - run: cargo test --workspace
       - if: runner.os != 'Windows'
         run: cargo check -p printer-core --features desktop-ui,unix-printer --bins
+      - if: runner.os != 'Windows'
+        run: cargo check -p mdvp-ipp-adapter --features unix-adapter
       - if: runner.os == 'Windows'
         uses: microsoft/setup-msbuild@v2
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path packaging/windows/Install-MarkdownVirtualPrinter.ps1), [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors) { throw ($parseErrors | Out-String) }
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path packaging/windows/Uninstall-MarkdownVirtualPrinter.ps1), [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors) { throw ($parseErrors | Out-String) }
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |

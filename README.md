@@ -6,7 +6,7 @@ An open source virtual printer designed to appear alongside physical printers in
 
 Development priority: macOS, Windows, then Linux. An experimental native Android print-service prototype now builds in CI and still needs device validation; iOS remains on the roadmap without a target date.
 
-The shared Rust core reads the document delivered by the print system and generates Markdown. The **Keep formatting** checkbox is enabled by default and structures readable text as a report; when unchecked, extracted text is kept as Markdown source. Print pipelines may flatten document semantics, so exact visual fidelity cannot always be reconstructed from a print job.
+The shared Rust core reads the document delivered by the print system and generates Markdown. The **Keep formatting** checkbox is enabled by default and structures readable text as a report; when unchecked, extracted text is kept as Markdown source. The macOS/Linux IPP prototype currently represents this choice with two printer destinations; its custom print-dialog checkbox remains to be solved. Print pipelines may flatten document semantics, so exact visual fidelity cannot always be reconstructed from a print job.
 
 ## Architecture
 
@@ -16,7 +16,7 @@ The shared Rust core reads the document delivered by the print system and genera
 
 ## Development status
 
-The Rust core and a CUPS backend prototype are under active development. Platform installers are not yet a stable release. See [ROADMAP.md](ROADMAP.md) for platform status.
+The Rust core is shared across platform adapters. A loopback-only Rust IPP adapter prototype is being developed for macOS and Linux; the released CUPS backend packages remain experimental and have not yet been replaced. See [ROADMAP.md](ROADMAP.md) and [the adapter notes](crates/ipp-adapter/README.md) for platform status.
 
 ## Community
 
@@ -24,6 +24,6 @@ Contributions are welcome through pull requests. See [CONTRIBUTING.md](CONTRIBUT
 
 [Português (Brasil)](README.pt-BR.md) · [Architecture](docs/architecture.md) · [Release process](docs/releases.md)
 
-Android prototype instructions: [platforms/android/README.md](platforms/android/README.md).
+Platform prototypes: [macOS/Linux IPP adapter](crates/ipp-adapter/README.md) · [Windows](platforms/windows/README.md) · [Android](platforms/android/README.md).
 
 MIT License. See [LICENSE](LICENSE).

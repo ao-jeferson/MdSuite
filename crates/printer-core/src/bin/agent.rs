@@ -1,6 +1,6 @@
 use printer_core::{
     convert_print_job,
-    ipc::{read_request, write_response},
+    ipc::{private_agent_socket_path, read_request, write_response},
     OutputMode,
 };
 use std::{
@@ -14,7 +14,15 @@ use std::{
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let uid = unsafe { libc::getuid() };
-    let socket = socket_path(uid);
+    let private_ipp_instance = std::env::args()
+        .find_map(|arg| arg.strip_prefix("--private-ipp=").map(str::to_owned))
+        .map(|value| value.parse::<u32>())
+        .transpose()?;
+    let socket = if let Some(instance_id) = private_ipp_instance {
+        private_agent_socket_path(uid, instance_id)
+    } else {
+        socket_path(uid)
+    };
     if socket.exists() {
         let metadata = fs::symlink_metadata(&socket)?;
         if !metadata.file_type().is_socket() || metadata.uid() != uid {
@@ -27,7 +35,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         fs::remove_file(&socket)?;
     }
     let listener = UnixListener::bind(&socket)?;
-    fs::set_permissions(&socket, fs::Permissions::from_mode(0o666))?;
+    let socket_mode = if private_ipp_instance.is_some() {
+        0o600
+    } else {
+        0o666
+    };
+    fs::set_permissions(&socket, fs::Permissions::from_mode(socket_mode))?;
     eprintln!("Markdown Virtual Printer is listening for local print jobs.");
 
     for connection in listener.incoming() {

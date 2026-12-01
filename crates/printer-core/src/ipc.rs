@@ -2,9 +2,19 @@
 //! The socket is local-only, bounded, and never accepts a destination path.
 
 use std::io::{self, Read, Write};
+use std::path::PathBuf;
 
 pub const MAX_JOB_BYTES: usize = 256 * 1024 * 1024;
 const MAGIC: &[u8; 4] = b"MDVP";
+
+/// Path used for IPC between the loopback IPP process and its same-user save agent.
+pub fn private_agent_socket_path(uid: u32, instance_id: u32) -> PathBuf {
+    #[cfg(target_os = "macos")]
+    let dir = "/private/tmp";
+    #[cfg(not(target_os = "macos"))]
+    let dir = "/tmp";
+    PathBuf::from(dir).join(format!("mdvp-ipp-{uid}-{instance_id}.sock"))
+}
 
 #[derive(Debug)]
 pub struct JobRequest {
@@ -15,9 +25,26 @@ pub struct JobRequest {
 }
 
 pub fn write_request<W: Write>(writer: &mut W, request: &JobRequest) -> io::Result<()> {
-    let content_type = request.content_type.as_bytes();
-    let title = request.title.as_bytes();
-    if request.data.len() > MAX_JOB_BYTES
+    write_request_parts(
+        writer,
+        &request.content_type,
+        &request.title,
+        request.mode,
+        &request.data,
+    )
+}
+
+/// Write a bounded job without copying its document bytes into an owned request.
+pub fn write_request_parts<W: Write>(
+    writer: &mut W,
+    content_type: &str,
+    title: &str,
+    mode: u8,
+    data: &[u8],
+) -> io::Result<()> {
+    let content_type = content_type.as_bytes();
+    let title = title.as_bytes();
+    if data.len() > MAX_JOB_BYTES
         || content_type.len() > u16::MAX as usize
         || title.len() > u32::MAX as usize
     {
@@ -30,11 +57,11 @@ pub fn write_request<W: Write>(writer: &mut W, request: &JobRequest) -> io::Resu
     writer.write_all(&1_u16.to_be_bytes())?;
     writer.write_all(&(content_type.len() as u16).to_be_bytes())?;
     writer.write_all(&(title.len() as u32).to_be_bytes())?;
-    writer.write_all(&[request.mode])?;
-    writer.write_all(&(request.data.len() as u64).to_be_bytes())?;
+    writer.write_all(&[mode])?;
+    writer.write_all(&(data.len() as u64).to_be_bytes())?;
     writer.write_all(content_type)?;
     writer.write_all(title)?;
-    writer.write_all(&request.data)?;
+    writer.write_all(data)?;
     writer.flush()
 }
 
