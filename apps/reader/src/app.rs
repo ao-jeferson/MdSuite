@@ -240,8 +240,6 @@ impl eframe::App for Reader {
             files.map(|file| file.path().to_owned()).collect()
         });
         self.open_paths(&ctx, dropped);
-        #[cfg(target_os = "macos")]
-        self.open_paths(&ctx, crate::macos::take_opened(&ctx));
         if let Some(path) = self.library.as_mut().and_then(Library::poll) {
             self.open_file(&ctx, path, None);
         }

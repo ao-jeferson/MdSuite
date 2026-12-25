@@ -2,10 +2,10 @@ name: iOS reader
 
 on:
   pull_request:
-    paths: ['apps/ios/**', 'crates/**', 'Cargo.*', '.github/workflows/ios.yml']
+    paths: ['apps/apple/**', 'crates/**', 'Cargo.*', '.github/workflows/ios.yml']
   push:
     branches: [main]
-    paths: ['apps/ios/**', 'crates/**', 'Cargo.*', '.github/workflows/ios.yml']
+    paths: ['apps/apple/**', 'crates/**', 'Cargo.*', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 concurrency:
@@ -31,7 +31,7 @@ jobs:
       - run: xcodebuild -version
       - name: Build app
         run: >
-          xcodebuild -project apps/ios/MdSuite.xcodeproj -scheme MdSuite -configuration Debug
+          xcodebuild -project apps/apple/MdSuite.xcodeproj -scheme MdSuite -configuration Debug
           -destination 'generic/platform=iOS Simulator' -derivedDataPath build
           CODE_SIGNING_ALLOWED=NO build
       - name: Open a document in the simulator
@@ -47,7 +47,7 @@ jobs:
           xcrun simctl install "$device" "$app"
           documents="$(xcrun simctl get_app_container "$device" "$id" data)/Documents"
           mkdir -p "$documents"
-          cp apps/ios/sample.md "$documents/sample.md"
+          cp apps/apple/sample.md "$documents/sample.md"
           xcrun simctl launch "$device" "$id" -open "$documents/sample.md" -AppleLanguages '(pt-BR)'
           sleep 20
           xcrun simctl io "$device" screenshot ios.png

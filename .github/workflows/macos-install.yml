@@ -2,7 +2,7 @@ name: macOS install
 
 on:
   pull_request:
-    paths: ['apps/reader/**', 'printer/crates/**', 'printer/packaging/macos/**', 'crates/mdsuite-engine/**', 'Cargo.*', '.github/workflows/macos-install.yml']
+    paths: ['apps/apple/**', 'printer/crates/**', 'printer/packaging/macos/**', 'crates/**', 'Cargo.*', '.github/workflows/macos-install.yml']
   workflow_dispatch:
 
 concurrency:
@@ -24,11 +24,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Install the reader and open a file as the Finder does
         run: |
-          apps/reader/macos/install.sh
+          apps/apple/macos/install.sh
           # Changing the default app asks the person to confirm, so name the app here.
           printf '# Test\n' > "$RUNNER_TEMP/first.md"
           printf '# Test\n' > "$RUNNER_TEMP/second.md"
-          title() { osascript -e 'tell application "System Events" to get name of windows of process "mdsuite-reader"'; }
+          title() { osascript -e 'tell application "System Events" to get name of windows of process "MdSuite"'; }
           for file in first second; do
             open -a MdSuite "$RUNNER_TEMP/$file.md"
             for _ in $(seq 30); do title 2>/dev/null | grep -q "$file.md" && break; sleep 1; done

@@ -18,7 +18,7 @@ struct BlockView: View {
         case .heading(let heading):
             HeadingView(heading: heading)
         case .paragraph(let content):
-            Text(attributed(content))
+            ParagraphView(content: content)
         case .code(let code):
             CodeView(text: code.text)
         case .html(let source):
@@ -35,7 +35,7 @@ struct BlockView: View {
             TableView(table: table)
         case .footnote(let footnote):
             MarkedRow(marker: Text("[\(footnote.label)]"), blocks: footnote.blocks)
-                .font(.footnote)
+                .readingFont(.footnote)
         case .rule:
             Divider().padding(.vertical, 4)
         }
@@ -48,7 +48,7 @@ private struct HeadingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(attributed(heading.content))
-                .font(font)
+                .readingFont(role)
                 .bold()
                 .accessibilityAddTraits(.isHeader)
             if heading.level <= 2 { Divider() }
@@ -56,9 +56,9 @@ private struct HeadingView: View {
         .padding(.top, 8)
     }
 
-    private var font: Font {
+    private var role: TextRole {
         switch heading.level {
-        case 1: .title
+        case 1: .title1
         case 2: .title2
         case 3: .title3
         default: .headline
@@ -105,7 +105,7 @@ private struct CodeView: View {
     var body: some View {
         ScrollView(.horizontal) {
             Text(verbatim: text)
-                .font(.system(.callout, design: .monospaced))
+                .readingFont(.code)
                 .fixedSize()
                 .padding(12)
         }
@@ -150,9 +150,9 @@ private struct TableView: View {
     }
 }
 
-/// Images appear as their description: iOS grants the app the chosen file only,
-/// not the pictures beside it, and remote ones must not load on their own.
-private func attributed(_ content: [Inline]) -> AttributedString {
+/// Images appear as their description here. Remote ones must not load on their
+/// own, and iOS grants the app the chosen file only, not the pictures beside it.
+func attributed(_ content: [Inline]) -> AttributedString {
     content.reduce(into: AttributedString()) { result, inline in
         switch inline {
         case .text(let run):

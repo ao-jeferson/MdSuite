@@ -13,7 +13,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  actions: read
   contents: read
 
 jobs:
@@ -24,13 +23,9 @@ jobs:
         include:
           - os: ubuntu-latest
             binary: mdsuite-reader
-          - os: macos-latest
-            binary: mdsuite-reader
           - os: windows-2022
             binary: mdsuite-reader.exe
     runs-on: ${{ matrix.os }}
-    # The mac-result job decides whether a Mac failure counts.
-    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -46,12 +41,3 @@ jobs:
         with:
           name: mdsuite-reader-${{ runner.os }}
           path: target/release/${{ matrix.binary }}
-  mac-result:
-    needs: reader
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/mac-result
-        with:
-          jobs: '^reader .macos'
