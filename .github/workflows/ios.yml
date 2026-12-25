@@ -13,11 +13,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
   simulator:
     runs-on: macos-latest
+    # The mac-result job decides whether a Mac failure counts.
+    continue-on-error: true
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -58,3 +61,12 @@ jobs:
         with:
           name: ios-screenshot
           path: ios*.png
+  mac-result:
+    needs: simulator
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/mac-result
+        with:
+          jobs: '^simulator$'

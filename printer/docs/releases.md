@@ -28,3 +28,5 @@ O `.pkg` macOS atual não é assinado/notarizado e ainda usa o backend CUPS anti
 O job que publica uma GitHub Release exige `PUBLISH_SIGNED_RELEASES=true` e as quatro variáveis `MACOS_RELEASE_READY`, `WINDOWS_RELEASE_READY`, `LINUX_RELEASE_READY` e `ANDROID_RELEASE_READY` definidas como `true`. Deixe-as desativadas até cada sistema ter integração de impressão funcional, assinatura de produção e validação ponta a ponta. A submissão Windows exige uma conta Partner Center e uma reserva de app; isso não é automatizado pela esteira. O artefato Windows de submissão à Store fica fora dos assets públicos da GitHub Release.
 
 Nunca envie chaves privadas, PFX, P12 ou senhas pelo chat nem as comite no repositório. Configure variáveis e segredos diretamente em **GitHub → Settings → Secrets and variables → Actions**. Não publique pacote de um sistema cuja integração de impressão ainda esteja quebrada.
+
+Quando o GitHub não tem um Mac disponível, o job do macOS é cancelado sem rodar. Isso não bloqueia o PR nem a publicação: a release sai sem o pacote do macOS e o job `mac-result` registra um aviso. Se o job rodar e falhar, `mac-result` falha e a publicação para.

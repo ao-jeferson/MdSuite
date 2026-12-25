@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
+  actions: read
   contents: read
 
 defaults:
@@ -25,6 +26,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-2022]
     runs-on: ${{ matrix.os }}
+    # The mac-result job decides whether a Mac failure counts.
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -56,3 +59,12 @@ jobs:
         run: |
           cargo build --release -p printer-core --lib
           msbuild platforms/windows/MarkdownVirtualPrinter.csproj /restore /p:Configuration=Release /p:Platform=x64 /p:OutputPath=bin\Release\x64\ /p:RuntimeIdentifiers=win10 /p:AppxPackageSigningEnabled=false /p:UapAppxPackageBuildMode=Sideload /p:AppxPackage=false /p:GenerateAppxPackageOnBuild=false
+  mac-result:
+    needs: core
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/mac-result
+        with:
+          jobs: '^core .macos'
