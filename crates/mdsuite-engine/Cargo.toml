@@ -7,3 +7,4 @@ description = "Shared Markdown engine for the MdSuite reader and virtual printer
 
 [dependencies]
 pulldown-cmark = { version = "0.13", default-features = false }
+serde = { version = "1", features = ["derive"], optional = true }

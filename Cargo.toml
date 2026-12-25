@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/mdsuite-engine",
+    "crates/mdsuite-ffi",
     "apps/reader",
     "printer/crates/printer-core",
     "printer/crates/ipp-adapter",

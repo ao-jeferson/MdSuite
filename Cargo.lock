@@ -2519,6 +2519,15 @@ name = "mdsuite-engine"
 version = "0.1.0"
 dependencies = [
  "pulldown-cmark",
+ "serde",
+]
+
+[[package]]
+name = "mdsuite-ffi"
+version = "0.1.0"
+dependencies = [
+ "mdsuite-engine",
+ "serde_json",
 ]
 
 [[package]]

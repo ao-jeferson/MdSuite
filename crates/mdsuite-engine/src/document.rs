@@ -1,9 +1,15 @@
 /// A parsed Markdown file, independent of any user interface.
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Document {
     pub blocks: Vec<Block>,
 }
 
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(
+    feature = "serde",
+    serde(tag = "type", content = "value", rename_all = "camelCase")
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Block {
     Heading(Heading),
@@ -32,6 +38,7 @@ pub enum Block {
     Rule,
 }
 
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Heading {
     pub level: u8,
@@ -40,6 +47,7 @@ pub struct Heading {
     pub content: Vec<Inline>,
 }
 
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct ListItem {
     /// `Some` for task-list items.
@@ -47,6 +55,8 @@ pub struct ListItem {
     pub blocks: Vec<Block>,
 }
 
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Align {
     #[default]
@@ -55,6 +65,11 @@ pub enum Align {
     Right,
 }
 
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(
+    feature = "serde",
+    serde(tag = "type", content = "value", rename_all = "camelCase")
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub enum Inline {
     Text {
@@ -69,6 +84,7 @@ pub enum Inline {
     LineBreak,
 }
 
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Style {
     pub strong: bool,

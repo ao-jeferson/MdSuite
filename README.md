@@ -6,6 +6,7 @@ Suíte Markdown nativa sobre um motor único em Rust.
 |---|---|---|
 | Motor | [`crates/mdsuite-engine`](crates/mdsuite-engine) | Usado pelo leitor e pela impressora |
 | Leitor | [`apps/reader`](apps/reader) | Primeira versão para macOS, Windows e Linux |
+| Leitor para iPhone e iPad | [`apps/ios`](apps/ios) | Primeira versão em SwiftUI, sobre o mesmo motor |
 | Impressora `.md` | [`printer`](printer/README.pt-BR.md) | Protótipos para macOS, Windows, Linux e Android |
 
 O leitor para Android ainda não existe. Veja a [arquitetura](docs/architecture.md).
@@ -23,10 +24,21 @@ cargo run --release -p mdsuite-reader -- arquivo.md
 - Recarrega o arquivo quando outro programa o altera.
 - Não acessa a rede sozinho: imagens remotas aparecem como link. Links do documento nunca abrem programas.
 
+## iPhone e iPad
+
+Requer o Xcode 26 ou posterior, o [rustup](https://rustup.rs) e os alvos do iOS:
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+open apps/ios/MdSuite.xcodeproj
+```
+
+Escolha um simulador e clique em Run. Para usar um aparelho, escolha antes o seu time em Signing & Capabilities. O iOS libera só o arquivo escolhido, então as imagens ao lado dele aparecem como texto.
+
 ## Testes
 
 ```sh
-cargo test -p mdsuite-engine -p mdsuite-reader -p printer-core -p mdvp-ipp-adapter
+cargo test -p mdsuite-engine -p mdsuite-ffi -p mdsuite-reader -p printer-core -p mdvp-ipp-adapter
 cargo test --release -p mdsuite-reader -- --ignored --nocapture   # mede um arquivo grande
 ```
 
