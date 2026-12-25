@@ -1,0 +1,208 @@
+name: Build release artifacts
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x86_64
+            features: desktop-ui,unix-printer
+          - os: macos-latest
+            platform: macos-arm64
+            features: desktop-ui,unix-printer
+          - os: windows-2022
+            platform: windows-x86_64
+            features: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+      - if: matrix.features != ''
+        run: cargo build --release -p printer-core --features ${{ matrix.features }} --lib --bins
+      - if: runner.os != 'Windows'
+        run: cargo build --release -p mdvp-ipp-adapter --features unix-adapter
+      - if: matrix.features == ''
+        run: cargo build --release -p printer-core --lib
+      - if: runner.os == 'Windows'
+        uses: microsoft/setup-msbuild@v2
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_STORE_PACKAGE_NAME: ${{ vars.WINDOWS_STORE_PACKAGE_NAME }}
+          WINDOWS_STORE_PUBLISHER: ${{ vars.WINDOWS_STORE_PUBLISHER }}
+          WINDOWS_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.WINDOWS_STORE_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'mdvp-signing.pfx'
+          $cer = Join-Path $env:RUNNER_TEMP 'mdvp-publisher.cer'
+          $isVersionTag = $env:GITHUB_REF.StartsWith('refs/tags/')
+          $manifestPath = 'platforms/windows/Package.appxmanifest'
+          $manifestText = Get-Content $manifestPath -Raw
+          [xml]$sourceManifest = $manifestText
+          if ($isVersionTag) {
+            if ([string]::IsNullOrWhiteSpace($env:WINDOWS_STORE_PACKAGE_NAME)) {
+              throw 'Set the WINDOWS_STORE_PACKAGE_NAME repository variable to the exact package name assigned in Partner Center before creating a Store submission package.'
+            }
+            if ([string]::IsNullOrWhiteSpace($env:WINDOWS_STORE_PUBLISHER)) {
+              throw 'Set the WINDOWS_STORE_PUBLISHER repository variable to the exact Publisher identity assigned in Partner Center before creating a Store submission package.'
+            }
+            $versionText = $env:GITHUB_REF_NAME -replace '^v', ''
+            $versionParts = $versionText -split '\.'
+            if ($versionParts.Count -ne 3 -or $versionParts -notmatch '^\d+$') {
+              throw 'Store submission tags must use vMAJOR.MINOR.PATCH with numeric parts.'
+            }
+            $sourceManifest.Package.Identity.Name = $env:WINDOWS_STORE_PACKAGE_NAME
+            $sourceManifest.Package.Identity.Publisher = $env:WINDOWS_STORE_PUBLISHER
+            $sourceManifest.Package.Identity.Version = "$($versionParts[0]).$($versionParts[1]).$($versionParts[2]).0"
+            if (-not [string]::IsNullOrWhiteSpace($env:WINDOWS_STORE_PUBLISHER_DISPLAY_NAME)) {
+              $sourceManifest.Package.Properties.PublisherDisplayName = $env:WINDOWS_STORE_PUBLISHER_DISPLAY_NAME
+            }
+            $manifestText = $sourceManifest.OuterXml
+            [System.IO.File]::WriteAllText($manifestPath, $manifestText, [System.Text.UTF8Encoding]::new($false))
+          }
+          $publisher = [string]$sourceManifest.Package.Identity.Publisher
+          $passwordText = [guid]::NewGuid().ToString('N')
+          $password = ConvertTo-SecureString -String $passwordText -AsPlainText -Force
+          $certificate = New-SelfSignedCertificate -Type CodeSigningCert -Subject $publisher -KeyUsage DigitalSignature -FriendlyName 'Markdown Virtual Printer Store submission' -CertStoreLocation 'Cert:\CurrentUser\My'
+          Export-PfxCertificate -Cert $certificate -FilePath $pfx -Password $password | Out-Null
+          Export-Certificate -Cert $certificate -FilePath $cer | Out-Null
+          msbuild platforms/windows/MarkdownVirtualPrinter.csproj /restore /p:Configuration=Release /p:Platform=x64 /p:OutputPath=bin\Release\x64\ /p:RuntimeIdentifiers=win10 /p:AppxPackageSigningEnabled=false /p:AppxPackage=false /p:GenerateAppxPackageOnBuild=false
+          $stage = Join-Path $env:RUNNER_TEMP 'mdvp-msix'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item platforms/windows/bin/Release/x64/* $stage -Recurse -Force
+          Copy-Item platforms/windows/Assets $stage -Recurse -Force
+          Copy-Item platforms/windows/Config $stage -Recurse -Force
+          $manifest = Join-Path $stage 'AppxManifest.xml'
+          $stagedManifest = $manifestText.Replace('$targetnametoken$.exe', 'MarkdownVirtualPrinter.exe')
+          [System.IO.File]::WriteAllText($manifest, $stagedManifest, [System.Text.UTF8Encoding]::new($false))
+          $makeAppx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Filter MakeAppx.exe -Recurse | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $makeAppx) { throw 'Windows SDK MakeAppx.exe was not found.' }
+          $signtool = Join-Path $makeAppx.DirectoryName 'signtool.exe'
+          if (-not (Test-Path -LiteralPath $signtool)) { throw 'Windows SDK signtool.exe was not found.' }
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          & $makeAppx.FullName pack /d $stage /p package/MarkdownVirtualPrinter.msix /o
+          if ($LASTEXITCODE -ne 0) { throw 'MakeAppx failed to create the MSIX package.' }
+          & $signtool sign /fd SHA256 /f $pfx /p $passwordText package/MarkdownVirtualPrinter.msix
+          if ($LASTEXITCODE -ne 0) { throw 'SignTool failed to sign the MSIX package.' }
+          Copy-Item $cer package/MarkdownVirtualPrinter.cer
+          if ($isVersionTag) {
+            Copy-Item package/MarkdownVirtualPrinter.msix "mdvp-windows-store-$($env:GITHUB_REF_NAME).msix"
+          } else {
+            Copy-Item platforms/windows/Package.appxmanifest package/AppxManifest.xml
+            Copy-Item packaging/windows/Install-MarkdownVirtualPrinter.ps1 package/Install-MarkdownVirtualPrinter.ps1
+            Copy-Item packaging/windows/Uninstall-MarkdownVirtualPrinter.ps1 package/Uninstall-MarkdownVirtualPrinter.ps1
+            Copy-Item packaging/windows/README.md package/README.md
+            Compress-Archive -Path package/* -DestinationPath mdvp-${{ matrix.platform }}.zip -Force
+          }
+      - if: runner.os == 'Linux'
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/printer-core/Cargo.toml | head -n1)"
+          mkdir -p package-root
+          cp target/release/libprinter_core.so package-root/
+          cp target/release/mdvp-agent package-root/
+          cp target/release/mdvp-cups-backend package-root/
+          cp packaging/cups/MarkdownVirtualPrinter.ppd package-root/
+          bash packaging/linux/build-deb.sh "$VERSION" "$PWD/package-root"
+          tar -czf mdvp-${{ matrix.platform }}.tar.gz \
+            target/release/libprinter_core.so target/release/libprinter_core.rlib \
+            target/release/mdvp-agent target/release/mdvp-cups-backend \
+            packaging/linux/install.sh packaging/cups/MarkdownVirtualPrinter.ppd
+          mv package-root/out/*.deb mdvp-${{ matrix.platform }}.deb
+      - if: runner.os == 'macOS'
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/printer-core/Cargo.toml | head -n1)"
+          mkdir -p package-root
+          cp target/release/libprinter_core.dylib package-root/
+          cp target/release/mdvp-agent package-root/
+          cp target/release/mdvp-cups-backend package-root/
+          cp packaging/cups/MarkdownVirtualPrinter.ppd package-root/
+          bash packaging/macos/build-pkg.sh "v$VERSION" "$PWD/package-root"
+          mv package-root/out/*.pkg mdvp-${{ matrix.platform }}.pkg
+          tar -czf mdvp-${{ matrix.platform }}.tar.gz target/release/libprinter_core.dylib target/release/libprinter_core.rlib target/release/mdvp-agent target/release/mdvp-cups-backend
+      - if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mdvp-${{ matrix.platform }}
+          path: mdvp-${{ matrix.platform }}.*
+      - if: runner.os == 'Windows' && !startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v4
+        with:
+          name: mdvp-windows-preview
+          path: mdvp-windows-x86_64.zip
+      - if: runner.os == 'Windows' && startsWith(github.ref, 'refs/tags/')
+        uses: actions/upload-artifact@v4
+        with:
+          name: mdvp-windows-store-submission
+          path: mdvp-windows-store-*.msix
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK and NDK
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+      - name: Build Rust core for Android
+        working-directory: platforms/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+          cargo ndk -t arm64-v8a -t x86_64 -o app/src/main/jniLibs build \
+            --manifest-path ../../Cargo.toml --release -p printer-core --lib
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Build installable APK
+        working-directory: platforms/android
+        run: gradle --no-daemon assembleDebug
+      - name: Name release APK
+        run: cp platforms/android/app/build/outputs/apk/debug/app-debug.apk "markdown-virtual-printer-android-${GITHUB_REF_NAME}-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mdvp-android
+          path: markdown-virtual-printer-android-*.apk
+  publish:
+    needs: [build, build-android]
+    if: >-
+      startsWith(github.ref, 'refs/tags/') &&
+      vars.PUBLISH_SIGNED_RELEASES == 'true' &&
+      vars.MACOS_RELEASE_READY == 'true' &&
+      vars.WINDOWS_RELEASE_READY == 'true' &&
+      vars.LINUX_RELEASE_READY == 'true' &&
+      vars.ANDROID_RELEASE_READY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Keep Store submission package out of public release assets
+        run: rm -f dist/mdvp-windows-store-*.msix
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --notes-file "docs/releases/${GITHUB_REF_NAME}.md" dist/*

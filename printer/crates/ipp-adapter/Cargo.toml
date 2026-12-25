@@ -1,0 +1,26 @@
+[package]
+name = "mdvp-ipp-adapter"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Loopback IPP printer application for macOS and Linux"
+
+[features]
+unix-adapter = []
+
+[[bin]]
+name = "mdvp-ipp-adapter"
+path = "src/main.rs"
+required-features = ["unix-adapter"]
+
+[dependencies]
+async-trait = "0.1"
+axum = "0.8"
+env_logger = "0.11"
+ipp-printer-app = { version = "=0.10.0", default-features = false }
+log = "0.4"
+libc = "0.2"
+parking_lot = "0.12"
+printer-core = { path = "../printer-core", features = ["desktop-ui"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+tower = { version = "0.5", features = ["limit"] }

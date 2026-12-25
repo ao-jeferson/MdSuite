@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = ["crates/printer-core", "crates/ipp-adapter"]
+
+[patch.crates-io]
+ipp-printer-app = { path = "crates/vendor/ipp-printer-app" }
