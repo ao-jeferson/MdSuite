@@ -10,3 +10,9 @@
 "Files" = "Arquivos";
 "Filter by name" = "Filtrar por nome";
 "No Markdown files in this folder" = "Nenhum arquivo Markdown nesta pasta";
+"Open File…" = "Abrir Arquivo…";
+"Open Folder…" = "Abrir Pasta…";
+"Zoom In" = "Aumentar";
+"Zoom Out" = "Diminuir";
+"Actual Size" = "Tamanho Real";
+"Open a folder to list its files" = "Abra uma pasta para listar os arquivos";

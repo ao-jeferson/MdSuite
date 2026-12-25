@@ -2,18 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleIdentifier</key><string>io.github.ao-jeferson.mdsuite.reader</string>
-	<key>CFBundleName</key><string>MdSuite</string>
-	<key>CFBundleDisplayName</key><string>MdSuite</string>
-	<key>CFBundleExecutable</key><string>mdsuite-reader</string>
-	<key>CFBundleIconFile</key><string>MdSuite</string>
-	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>VERSION</string>
-	<key>CFBundleVersion</key><string>VERSION</string>
-	<key>CFBundleDevelopmentRegion</key><string>en</string>
-	<key>CFBundleLocalizations</key><array><string>en</string><string>pt-BR</string></array>
-	<key>LSMinimumSystemVersion</key><string>12.0</string>
-	<key>NSHighResolutionCapable</key><true/>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

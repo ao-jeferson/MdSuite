@@ -5,11 +5,12 @@ set -euo pipefail
 case "$PLATFORM_NAME" in
   iphoneos) target=aarch64-apple-ios ;;
   iphonesimulator) target=aarch64-apple-ios-sim ;;
+  macosx) target=aarch64-apple-darwin ;;
   *) echo "error: unsupported platform $PLATFORM_NAME" >&2; exit 1 ;;
 esac
 
 # Cargo also builds scripts that run on the Mac itself, and those must not link
-# against the iOS SDK that Xcode selects here.
+# against the SDK that Xcode selects here.
 unset SDKROOT
 export PATH="$HOME/.cargo/bin:$PATH:/opt/homebrew/bin:/usr/local/bin"
 
