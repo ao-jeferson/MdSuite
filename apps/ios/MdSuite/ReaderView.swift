@@ -8,7 +8,7 @@ struct ReaderView: View {
         let id = UUID()
     }
 
-    private static let maxBytes = 64 * 1024 * 1024
+    private nonisolated static let maxBytes = 64 * 1024 * 1024
     private static let types: [UTType] =
         ["md", "markdown", "mdown", "mkd"].compactMap { UTType(filenameExtension: $0) } + [.plainText]
 

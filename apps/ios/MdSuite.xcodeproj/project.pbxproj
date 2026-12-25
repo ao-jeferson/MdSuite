@@ -153,7 +153,6 @@
 				OTHER_LDFLAGS = "-lmdsuite_ffi";
 				PRODUCT_BUNDLE_IDENTIFIER = "io.github.ao-jeferson.mdsuite";
 				PRODUCT_NAME = MdSuite;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_OBJC_BRIDGING_HEADER = "MdSuite/Engine-Bridging.h";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -181,7 +180,6 @@
 				OTHER_LDFLAGS = "-lmdsuite_ffi";
 				PRODUCT_BUNDLE_IDENTIFIER = "io.github.ao-jeferson.mdsuite";
 				PRODUCT_NAME = MdSuite;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_OBJC_BRIDGING_HEADER = "MdSuite/Engine-Bridging.h";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
