@@ -34,6 +34,8 @@ use num_traits::FromPrimitive;
 pub struct JobContext {
     pub id: JobId,
     pub printer_name: String,
+    /// `job-name` the client sent, usually the title of the printed document.
+    pub job_name: Option<String>,
     pub cancel_flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The `document-format` the client sent (RFC 8011), e.g.
     /// `image/pwg-raster` or `image/jpeg`. Defaults to
@@ -650,7 +652,9 @@ async fn handle_ipp(
                 .read_to_end(&mut payload)
                 .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
 
-            let job = state.jobs.create(name.to_string(), requesting_user(&req));
+            let mut job = state.jobs.create(name.to_string(), requesting_user(&req));
+            job.name = job_name(&req);
+            state.jobs.set_name(job.id, job.name.clone());
             let printer_uri_str = record.config.printer_uri(&state.host, state.port);
             let accepted = print_job_accepted(version, request_id, &job, &printer_uri_str)
                 .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
@@ -668,7 +672,9 @@ async fn handle_ipp(
         }
         Operation::CreateJob => {
             // Document-less job creation; the document arrives via Send-Document.
-            let job = state.jobs.create(name.to_string(), requesting_user(&req));
+            let mut job = state.jobs.create(name.to_string(), requesting_user(&req));
+            job.name = job_name(&req);
+            state.jobs.set_name(job.id, job.name.clone());
             let printer_uri_str = record.config.printer_uri(&state.host, state.port);
             print_job_accepted(version, request_id, &job, &printer_uri_str)
                 .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
@@ -944,6 +950,19 @@ fn requesting_user(req: &IppRequestResponse) -> String {
     "anonymous".to_string()
 }
 
+/// Read the `job-name` operation attribute, if present and not blank.
+fn job_name(req: &IppRequestResponse) -> Option<String> {
+    let groups = req.attributes().groups().iter();
+    let mut attributes = groups.flat_map(|group| group.attributes().values());
+    let name = attributes.find(|attr| attr.name().as_str() == "job-name")?;
+    match name.value() {
+        IppValue::NameWithoutLanguage(name) => Some(name.as_str().trim().to_string()),
+        IppValue::NameWithLanguage { name, .. } => Some(name.as_str().trim().to_string()),
+        _ => None,
+    }
+    .filter(|name| !name.is_empty())
+}
+
 /// Read the `my-jobs` boolean operation attribute (default `false`).
 fn my_jobs_flag(req: &IppRequestResponse) -> bool {
     for group in req.attributes().groups() {
@@ -1012,6 +1031,7 @@ fn spawn_print_worker(
         let ctx = JobContext {
             id: job_for_worker.id,
             printer_name: name_owned.clone(),
+            job_name: job_for_worker.name.clone(),
             cancel_flag: job_for_worker.cancel_flag.clone(),
             document_format,
             print_quality,

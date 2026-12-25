@@ -43,6 +43,8 @@ pub struct JobRecord {
     /// `requesting-user-name` from the creating operation (`anonymous` if the
     /// client supplied none). Used to scope `Get-Jobs my-jobs=true`.
     pub owner: String,
+    /// `job-name` from the creating operation, if the client supplied one.
+    pub name: Option<String>,
     pub state: JobState,
     pub reasons: PrinterReason,
     pub message: String,
@@ -116,6 +118,7 @@ impl JobRegistry {
             id,
             printer_name,
             owner,
+            name: None,
             state: JobState::Pending,
             reasons: PrinterReason::empty(),
             message: String::new(),
@@ -125,6 +128,13 @@ impl JobRegistry {
         };
         g.jobs.push(rec.clone());
         rec
+    }
+
+    /// Record the client's `job-name`.
+    pub fn set_name(&self, id: JobId, name: Option<String>) {
+        if let Some(job) = self.inner.write().jobs.iter_mut().find(|j| j.id == id) {
+            job.name = name;
+        }
     }
 
     /// Look up a job by id. Returns a clone so the caller doesn't hold the lock.

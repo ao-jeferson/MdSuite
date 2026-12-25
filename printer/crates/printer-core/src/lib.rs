@@ -64,7 +64,9 @@ pub fn convert_print_job(
         .unwrap_or(content_type)
         .trim();
     let extracted = if kind.eq_ignore_ascii_case("application/pdf") || data.starts_with(b"%PDF-") {
-        let pages = pdf_extract::extract_text_from_mem_by_pages(data)
+        // The extractor panics on some malformed files; that must not end the service.
+        let pages = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem_by_pages(data))
+            .map_err(|_| ConvertError::Pdf("the file could not be read".into()))?
             .map_err(|e| ConvertError::Pdf(e.to_string()))?;
         let text = pages
             .into_iter()

@@ -128,14 +128,11 @@ async fn main() -> io::Result<()> {
                     OutputMode::Formatted
                 };
                 let content_type = ctx.document_format;
-                let (mode, title) = if mode == OutputMode::MarkdownSource {
-                    (1, "markdown-source.md")
-                } else {
-                    (0, "markdown-report.md")
-                };
+                let mode = u8::from(mode == OutputMode::MarkdownSource);
+                let title = document_title(ctx.job_name.as_deref());
 
                 match tokio::task::spawn_blocking(move || {
-                    submit_job(&document, &content_type, mode, title)
+                    submit_job(&document, &content_type, mode, &title)
                 })
                 .await
                 {
@@ -162,6 +159,22 @@ async fn main() -> io::Result<()> {
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await
+}
+
+/// The printed document's name without its file extension.
+fn document_title(job_name: Option<&str>) -> String {
+    let name = job_name.unwrap_or("Markdown").trim();
+    match name.rsplit_once('.') {
+        Some((stem, extension))
+            if !stem.is_empty()
+                && (1..=8).contains(&extension.len())
+                && extension.chars().all(|c| c.is_ascii_alphanumeric())
+                && extension.chars().any(|c| c.is_ascii_alphabetic()) =>
+        {
+            stem.to_owned()
+        }
+        _ => name.to_owned(),
+    }
 }
 
 fn submit_job(document: &[u8], content_type: &str, mode: u8, title: &str) -> io::Result<()> {
@@ -263,4 +276,20 @@ fn state_path() -> PathBuf {
         let _ = fs::create_dir_all(parent);
     }
     state
+}
+
+#[cfg(test)]
+mod tests {
+    use super::document_title;
+
+    #[test]
+    fn titles_drop_only_file_extensions() {
+        assert_eq!(document_title(Some("Relatório.docx")), "Relatório");
+        assert_eq!(document_title(Some("Version 1.2")), "Version 1.2");
+        assert_eq!(
+            document_title(Some("Hello. World wide")),
+            "Hello. World wide"
+        );
+        assert_eq!(document_title(None), "Markdown");
+    }
 }

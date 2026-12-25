@@ -12,6 +12,8 @@ use std::{
     path::PathBuf,
 };
 
+const TEST_OUTPUT_DIR: &str = "MDVP_TEST_OUTPUT_DIR";
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let uid = unsafe { libc::getuid() };
     let private_ipp_instance = std::env::args()
@@ -51,9 +53,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             }
         };
-        let result = handle_job(&mut stream);
+        let mut result = handle_job(&mut stream);
         if let Err(error) = &result {
             eprintln!("Print job was not saved: {error}");
+            if private_ipp_instance.is_some() {
+                // The person has been told, so the queue has nothing to retry.
+                show_error(error);
+                result = Ok(());
+            }
         }
         let _ = write_response(&mut stream, result);
     }
@@ -75,15 +82,48 @@ fn handle_job(stream: &mut std::os::unix::net::UnixStream) -> io::Result<()> {
     let markdown = convert_print_job(&job.data, &job.content_type, Some(&job.title), mode)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
     let safe_name = safe_filename(&job.title);
-    let path = rfd::FileDialog::new()
+    // Lets automated tests print without anyone at the screen.
+    if let Some(folder) = std::env::var_os(TEST_OUTPUT_DIR) {
+        return fs::write(PathBuf::from(folder).join(safe_name), markdown);
+    }
+    bring_to_front();
+    let Some(path) = rfd::FileDialog::new()
         .set_title("Save Markdown print job")
         .add_filter("Markdown document", &["md"])
         .set_file_name(safe_name)
         .save_file()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::Interrupted, "saving was canceled"))?;
+    else {
+        eprintln!("Saving was canceled.");
+        return Ok(());
+    };
     fs::write(&path, markdown.as_bytes())?;
     eprintln!("Saved Markdown print job to {}", path.display());
     Ok(())
+}
+
+fn show_error(error: &io::Error) {
+    if std::env::var_os(TEST_OUTPUT_DIR).is_some() {
+        return;
+    }
+    bring_to_front();
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title("Markdown Virtual Printer")
+        .set_description(error.to_string())
+        .show();
+}
+
+/// This process has no window of its own, so its dialogs would open unfocused.
+fn bring_to_front() {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+        let main_thread = objc2::MainThreadMarker::new().expect("dialogs run on the main thread");
+        let app = NSApplication::sharedApplication(main_thread);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        #[allow(deprecated)] // `activate` alone is ignored for background processes.
+        app.activateIgnoringOtherApps(true);
+    }
 }
 
 fn safe_filename(title: &str) -> String {

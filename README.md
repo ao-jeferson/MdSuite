@@ -25,6 +25,15 @@ cargo run --release -p mdsuite-reader -- arquivo.md
 - Recarrega o arquivo quando outro programa o altera.
 - Não acessa a rede sozinho: imagens remotas aparecem como link. Links do documento nunca abrem programas.
 
+### Instalar no Mac
+
+```sh
+apps/reader/macos/install.sh --default
+printer/packaging/macos/install.sh --default
+```
+
+O primeiro comando instala o `MdSuite.app` em `/Applications` e o torna o aplicativo padrão para `.md`. O segundo adiciona a impressora "Markdown Virtual Printer", que aparece no diálogo de impressão de qualquer aplicativo, e a torna padrão. Sem `--default`, eles só instalam. Para remover a impressora, use `printer/packaging/macos/uninstall.sh`.
+
 ## iPhone e iPad
 
 Requer o Xcode 26 ou posterior, o [rustup](https://rustup.rs) e os alvos do iOS:
