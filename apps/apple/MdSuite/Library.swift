@@ -73,7 +73,7 @@ final class Library: Identifiable {
                 ? $0.url.lastPathComponent.localizedStandardCompare($1.url.lastPathComponent) == .orderedAscending
                 : $0.folder.localizedStandardCompare($1.folder) == .orderedAscending
         }
-        let paths = files.map { ($0, $0.folder.split(separator: "/").map(String.init)) }
+        let paths = files.map { (file: $0, folders: $0.folder.split(separator: "/").map(String.init)) }
         return (files, nodes(paths[...], in: folder, depth: 0))
     }
 
