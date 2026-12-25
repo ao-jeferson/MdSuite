@@ -2,12 +2,13 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, vec2, Color32, FontId, Image, Label, Layout, RichText, Stroke, TextStyle, Ui,
+    self, text::LayoutJob, vec2, Color32, FontId, Image, Label, Layout, RichText, Stroke,
+    TextFormat, TextStyle, Ui,
 };
-use egui_extras::syntax_highlighting::{highlight, CodeTheme};
-use mdsuite_engine::{Align, Block, Document, Heading, Inline, Style};
-
-use crate::links;
+use mdsuite_desktop::links;
+use mdsuite_desktop::strings::Strings;
+use mdsuite_desktop::theme::Theme;
+use mdsuite_engine::{Alert, Align, Block, Document, Heading, Inline, Style, Token};
 
 const MAX_TEXT_WIDTH: f32 = 760.0;
 const MAX_COLUMN_WIDTH: f32 = 360.0;
@@ -55,7 +56,13 @@ impl DocumentView {
     }
 
     /// Returns the link that was clicked, if any.
-    pub fn show(&mut self, ui: &mut Ui, document: &Document, base: &Path) -> Option<String> {
+    pub fn show(
+        &mut self,
+        ui: &mut Ui,
+        document: &Document,
+        base: &Path,
+        strings: &Strings,
+    ) -> Option<String> {
         let width = ui.available_width().min(MAX_TEXT_WIDTH);
         let margin = (ui.available_width() - width) / 2.0;
         let layout_key = (width.to_bits(), ui.ctx().pixels_per_point().to_bits());
@@ -67,6 +74,7 @@ impl DocumentView {
         let deadline = Instant::now() + LAYOUT_BUDGET;
         let mut painter = Painter {
             base,
+            strings,
             clicked: None,
         };
         ui.horizontal_top(|ui| {
@@ -107,6 +115,7 @@ impl DocumentView {
 
 struct Painter<'a> {
     base: &'a Path,
+    strings: &'a Strings,
     clicked: Option<String>,
 }
 
@@ -125,14 +134,13 @@ impl Painter<'_> {
             Block::Heading(heading) => self.heading(ui, heading),
             Block::Paragraph(content) => {
                 let size = TextStyle::Body.resolve(ui.style()).size;
-                self.inlines(ui, content, size, false);
+                self.inlines(ui, content, size, None);
             }
-            Block::Code { lang, text } => code_block(ui, lang, text),
-            Block::Html(text) => code_block(ui, "html", text),
+            Block::Code { tokens, .. } | Block::Html(tokens) => code_block(ui, tokens),
             Block::Rule => {
                 ui.add(egui::Separator::default().spacing(BLOCK_GAP));
             }
-            Block::Quote(blocks) => self.quote(ui, blocks),
+            Block::Quote { alert, blocks } => self.quote(ui, *alert, blocks),
             Block::List { start, items } => {
                 for (index, item) in items.iter().enumerate() {
                     if index > 0 {
@@ -171,28 +179,34 @@ impl Painter<'_> {
             _ => 16.0,
         };
         ui.add_space(size * 0.4);
-        self.inlines(ui, &heading.content, size, true);
+        let color = rgb(theme(ui).heading(heading.level));
+        self.inlines(ui, &heading.content, size, Some(color));
         if heading.level <= 2 {
             ui.add_space(4.0);
             ui.add(egui::Separator::default().spacing(2.0));
         }
     }
 
-    fn quote(&mut self, ui: &mut Ui, blocks: &[Block]) {
+    fn quote(&mut self, ui: &mut Ui, alert: Option<Alert>, blocks: &[Block]) {
+        let color = alert.map_or(ui.visuals().weak_text_color(), |alert| {
+            rgb(theme(ui).alert(alert))
+        });
         let indent = indent_for(ui, 16.0);
         let response = ui.horizontal_top(|ui| {
             ui.add_space(indent);
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width());
+                if let Some(alert) = alert {
+                    let title = RichText::new(self.strings.alert(alert)).color(color);
+                    ui.label(title.variation("wght", 700.0));
+                    ui.add_space(BLOCK_GAP / 2.0);
+                }
                 self.blocks(ui, blocks);
             });
         });
         let rect = response.response.rect;
-        ui.painter().vline(
-            rect.left() + 2.0,
-            rect.y_range(),
-            Stroke::new(3.0, ui.visuals().weak_text_color()),
-        );
+        ui.painter()
+            .vline(rect.left() + 2.0, rect.y_range(), Stroke::new(3.0, color));
     }
 
     fn indented(&mut self, ui: &mut Ui, marker: &str, add: impl FnOnce(&mut Self, &mut Ui)) {
@@ -209,7 +223,7 @@ impl Painter<'_> {
         });
     }
 
-    fn inlines(&mut self, ui: &mut Ui, content: &[Inline], size: f32, strong: bool) {
+    fn inlines(&mut self, ui: &mut Ui, content: &[Inline], size: f32, strong: Option<Color32>) {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
             for inline in content {
@@ -274,7 +288,7 @@ impl Painter<'_> {
         {
             let row_widths: Vec<f32> = row
                 .iter()
-                .map(|cell| natural_width(ui, cell, size, row_index == 0))
+                .map(|cell| natural_width(ui, cell, size, bold(ui, row_index)))
                 .collect();
             for (column, width) in natural.iter_mut().zip(&row_widths) {
                 *column = column.max(width.min(MAX_COLUMN_WIDTH));
@@ -314,7 +328,8 @@ impl Painter<'_> {
                                                 // One spare point keeps rounding from
                                                 // wrapping a cell that just fits.
                                                 ui.set_width(width - shift + 1.0);
-                                                self.inlines(ui, cell, size, row_index == 0);
+                                                let bold = bold(ui, row_index);
+                                                self.inlines(ui, cell, size, bold);
                                             });
                                         });
                                         ui.add_space(pad.y);
@@ -338,7 +353,7 @@ fn indent_for(ui: &Ui, wanted: f32) -> f32 {
     wanted.min((ui.available_width() - MIN_TEXT_WIDTH).max(4.0))
 }
 
-fn natural_width(ui: &Ui, content: &[Inline], size: f32, strong: bool) -> f32 {
+fn natural_width(ui: &Ui, content: &[Inline], size: f32, strong: Option<Color32>) -> f32 {
     let mut widest = 0.0f32;
     let mut line = 0.0;
     for inline in content {
@@ -363,17 +378,29 @@ fn natural_width(ui: &Ui, content: &[Inline], size: f32, strong: bool) -> f32 {
     widest.max(line)
 }
 
-fn rich_text(ui: &Ui, text: &str, style: Style, size: f32, strong: bool) -> RichText {
+/// `strong` makes the whole text bold, in that color.
+fn rich_text(ui: &Ui, text: &str, style: Style, size: f32, strong: Option<Color32>) -> RichText {
     let mut rich = RichText::new(text).size(size);
     if style.code {
         rich = rich
             .font(FontId::monospace(size * 0.88))
+            .color(rgb(theme(ui).inline_code))
             .background_color(ui.visuals().code.bg_color);
     } else if style.emphasis {
         rich = rich.family(crate::app::italic_family());
     }
-    if strong || style.strong {
+    if strong.is_some() || style.strong {
         rich = rich.variation("wght", 700.0).strong();
+    }
+    if let Some(color) = strong.filter(|_| !style.code) {
+        rich = rich.color(color);
+    }
+    if style.highlight {
+        rich = rich.background_color(rgb(theme(ui).highlight));
+    }
+    if let Some(color) = style.color {
+        let dark = ui.visuals().dark_mode;
+        rich = rich.color(rgb(if dark { color.dark } else { color.light }));
     }
     if style.strikethrough {
         rich = rich.strikethrough();
@@ -381,7 +408,7 @@ fn rich_text(ui: &Ui, text: &str, style: Style, size: f32, strong: bool) -> Rich
     rich
 }
 
-fn code_block(ui: &mut Ui, lang: &str, text: &str) {
+fn code_block(ui: &mut Ui, tokens: &[Token]) {
     egui::Frame::new()
         .fill(ui.visuals().code.bg_color)
         .corner_radius(6.0)
@@ -389,12 +416,29 @@ fn code_block(ui: &mut Ui, lang: &str, text: &str) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             egui::ScrollArea::horizontal().show(ui, |ui| {
-                let theme = CodeTheme::from_style(ui.style());
-                let mut job = highlight(ui.ctx(), ui.style(), &theme, text, lang);
-                for section in &mut job.sections {
-                    section.format.background = Color32::TRANSPARENT;
+                let font = TextStyle::Monospace.resolve(ui.style());
+                let mut job = LayoutJob::default();
+                for token in tokens {
+                    let color = token
+                        .kind
+                        .map_or(ui.visuals().text_color(), |kind| rgb(theme(ui).token(kind)));
+                    job.append(&token.text, 0.0, TextFormat::simple(font.clone(), color));
                 }
                 ui.add(Label::new(job).extend());
             });
         });
+}
+
+/// The header row of a table is bold.
+fn bold(ui: &Ui, row_index: usize) -> Option<Color32> {
+    (row_index == 0).then(|| ui.visuals().strong_text_color())
+}
+
+fn theme(ui: &Ui) -> &'static Theme {
+    Theme::get(ui.visuals().dark_mode)
+}
+
+fn rgb(color: u32) -> Color32 {
+    let [_, r, g, b] = color.to_be_bytes();
+    Color32::from_rgb(r, g, b)
 }

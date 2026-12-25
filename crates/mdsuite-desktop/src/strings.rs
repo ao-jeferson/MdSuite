@@ -1,3 +1,5 @@
+use mdsuite_engine::Alert;
+
 /// User-facing text, in Brazilian Portuguese or English by system language.
 pub struct Strings {
     pub open: &'static str,
@@ -16,6 +18,19 @@ pub struct Strings {
     pub too_large: &'static str,
     pub missing_section: &'static str,
     pub unsupported_link: &'static str,
+    alerts: [&'static str; 5],
+}
+
+impl Strings {
+    pub fn alert(&self, alert: Alert) -> &'static str {
+        self.alerts[match alert {
+            Alert::Note => 0,
+            Alert::Tip => 1,
+            Alert::Important => 2,
+            Alert::Warning => 3,
+            Alert::Caution => 4,
+        }]
+    }
 }
 
 const PT: Strings = Strings {
@@ -35,6 +50,7 @@ const PT: Strings = Strings {
     too_large: "o arquivo passa do limite de 64 MiB",
     missing_section: "Seção não encontrada:",
     unsupported_link: "Este link não pode ser aberto no leitor:",
+    alerts: ["Nota", "Dica", "Importante", "Aviso", "Cuidado"],
 };
 
 const EN: Strings = Strings {
@@ -54,6 +70,7 @@ const EN: Strings = Strings {
     too_large: "the file is over the 64 MiB limit",
     missing_section: "Section not found:",
     unsupported_link: "The reader cannot open this link:",
+    alerts: ["Note", "Tip", "Important", "Warning", "Caution"],
 };
 
 pub fn for_system() -> &'static Strings {

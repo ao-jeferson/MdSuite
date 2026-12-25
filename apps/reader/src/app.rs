@@ -6,15 +6,15 @@ use eframe::egui::{
     self, epaint::text::VariationCoords, Color32, Context, FontData, FontDefinitions, FontFamily,
     FontId, FontTweak, Key, KeyboardShortcut, Modifiers, RichText, TextStyle, Ui,
 };
+use mdsuite_desktop::links::{self, Target};
+use mdsuite_desktop::modified_time;
+use mdsuite_desktop::strings::{self, Strings};
 use mdsuite_engine::Document;
 
 use crate::library::Library;
-use crate::links::{self, Target};
-use crate::strings::{self, Strings};
 use crate::view::DocumentView;
 
 pub const APP_NAME: &str = "MdSuite Reader";
-const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const RELOAD_CHECK: Duration = Duration::from_secs(1);
 const OPEN_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
 const OPEN_FOLDER_SHORTCUT: KeyboardShortcut =
@@ -215,7 +215,8 @@ impl Reader {
             .id_salt(&file.path)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                file.view.show(ui, &file.document, folder_of(&file.path))
+                file.view
+                    .show(ui, &file.document, folder_of(&file.path), self.strings)
             })
             .inner;
         if let Some(url) = clicked {
@@ -287,23 +288,13 @@ impl eframe::App for Reader {
 }
 
 fn load(path: &Path, strings: &Strings) -> Result<OpenFile, String> {
-    let modified = modified_time(path);
-    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
-    if size > MAX_FILE_BYTES {
-        return Err(strings.too_large.to_owned());
-    }
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
-    let document = mdsuite_engine::parse(&mdsuite_engine::decode(&bytes));
+    let file = mdsuite_desktop::load(path, strings)?;
     Ok(OpenFile {
-        path: path.to_owned(),
-        modified,
-        view: DocumentView::new(&document),
-        document,
+        path: file.path,
+        modified: file.modified,
+        view: DocumentView::new(&file.document),
+        document: file.document,
     })
-}
-
-fn modified_time(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|m| m.modified()).ok()
 }
 
 fn folder_of(path: &Path) -> &Path {

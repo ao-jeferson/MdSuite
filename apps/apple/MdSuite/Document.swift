@@ -26,16 +26,35 @@ indirect enum Block: Decodable, Sendable {
     case heading(Heading)
     case paragraph([Inline])
     case code(Code)
-    case quote([Block])
+    case quote(Quote)
     case list(List)
     case table(Table)
     case footnote(Footnote)
-    case html(String)
+    case html([Token])
     case rule
 
     struct Code: Decodable, Sendable {
         let lang: String
+        let tokens: [Token]
+    }
+
+    /// A stretch of code that has one color.
+    struct Token: Decodable, Sendable {
+        enum Kind: String, Decodable, Sendable {
+            case keyword, string, comment, number, type, function, property, added, removed
+        }
+
+        let kind: Kind?
         let text: String
+    }
+
+    struct Quote: Decodable, Sendable {
+        let alert: Alert?
+        let blocks: [Block]
+    }
+
+    enum Alert: String, Decodable, Sendable {
+        case note, tip, important, warning, caution
     }
 
     struct List: Decodable, Sendable {
@@ -86,7 +105,7 @@ indirect enum Block: Decodable, Sendable {
     var headings: [Heading] {
         switch self {
         case .heading(let heading): [heading]
-        case .quote(let blocks): blocks.flatMap(\.headings)
+        case .quote(let quote): quote.blocks.flatMap(\.headings)
         case .footnote(let footnote): footnote.blocks.flatMap(\.headings)
         case .list(let list): list.items.flatMap { $0.blocks.flatMap(\.headings) }
         default: []
@@ -131,6 +150,14 @@ enum Inline: Decodable, Sendable {
         let emphasis: Bool
         let strikethrough: Bool
         let code: Bool
+        let highlight: Bool
+        let color: TextColor?
+    }
+
+    /// `0xRRGGBB`, one for each appearance.
+    struct TextColor: Decodable, Sendable {
+        let light: UInt32
+        let dark: UInt32
     }
 
     private enum Kind: String, Decodable {

@@ -16,9 +16,12 @@ pub enum Block {
     Paragraph(Vec<Inline>),
     Code {
         lang: String,
-        text: String,
+        tokens: Vec<Token>,
     },
-    Quote(Vec<Block>),
+    Quote {
+        alert: Option<Alert>,
+        blocks: Vec<Block>,
+    },
     List {
         /// First number of an ordered list, or `None` for a bullet list.
         start: Option<u64>,
@@ -34,7 +37,7 @@ pub enum Block {
         blocks: Vec<Block>,
     },
     /// Raw HTML, kept as source because the engine never interprets it.
-    Html(String),
+    Html(Vec<Token>),
     Rule,
 }
 
@@ -91,6 +94,53 @@ pub struct Style {
     pub emphasis: bool,
     pub strikethrough: bool,
     pub code: bool,
+    /// `==text==` or `<mark>`.
+    pub highlight: bool,
+    /// Text color the author chose, with `<span style>` or `<font>`.
+    pub color: Option<Color>,
+}
+
+/// A text color as `0xRRGGBB`, adjusted so it can be read on each background.
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Color {
+    pub light: u32,
+    pub dark: u32,
+}
+
+/// The GitHub alerts, such as `> [!NOTE]`.
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alert {
+    Note,
+    Tip,
+    Important,
+    Warning,
+    Caution,
+}
+
+/// A stretch of code that has one color.
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[derive(Debug, Clone, PartialEq)]
+pub struct Token {
+    pub kind: Option<TokenKind>,
+    pub text: String,
+}
+
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "camelCase"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenKind {
+    Keyword,
+    String,
+    Comment,
+    Number,
+    Type,
+    Function,
+    Property,
+    Added,
+    Removed,
 }
 
 impl Heading {
@@ -106,7 +156,9 @@ impl Document {
             for block in blocks {
                 match block {
                     Block::Heading(heading) => out.push(heading),
-                    Block::Quote(blocks) | Block::Footnote { blocks, .. } => visit(blocks, out),
+                    Block::Quote { blocks, .. } | Block::Footnote { blocks, .. } => {
+                        visit(blocks, out)
+                    }
                     Block::List { items, .. } => {
                         for item in items {
                             visit(&item.blocks, out);

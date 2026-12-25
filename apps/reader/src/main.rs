@@ -3,8 +3,7 @@
 
 mod app;
 mod library;
-mod links;
-mod strings;
+
 mod view;
 
 use eframe::egui;

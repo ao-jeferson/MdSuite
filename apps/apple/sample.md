@@ -32,3 +32,22 @@ fn main() {
     println!("Olá, {}", 42);
 }
 ```
+
+## Cores
+
+Texto com ==marca-texto==, <span style="color: crimson">vermelho</span>, <font color="#0a7">verde</font> e `código`.
+
+> [!TIP]
+> Os avisos do GitHub têm uma cor para cada tipo.
+
+> [!CAUTION]
+> Este é o mais forte.
+
+```json
+{ "nome": "MdSuite", "versão": 1.0, "nativo": true } 
+```
+
+```diff
+- cor única
++ cores em tudo
+```

@@ -51,21 +51,34 @@ mod tests {
         }
     }
 
-    /// The iOS app decodes this exact shape, so change both together.
+    /// The Apple apps decode this exact shape, so change both together.
     #[test]
     fn json_shape_is_stable() {
         assert_eq!(
             parse(b"# T\n\n1. [x](y)\\\n   ![a](b)\n\n---\n\n|h|\n|-:|\n|c|\n"),
             concat!(
                 r##"{"blocks":[{"type":"heading","value":{"level":1,"id":"t","content":["##,
-                r##"{"type":"text","value":{"text":"T","style":{"strong":false,"emphasis":false,"strikethrough":false,"code":false},"link":null}}]}},"##,
+                r##"{"type":"text","value":{"text":"T","style":{"strong":false,"emphasis":false,"strikethrough":false,"code":false,"highlight":false,"color":null},"link":null}}]}},"##,
                 r##"{"type":"list","value":{"start":1,"items":[{"checked":null,"blocks":[{"type":"paragraph","value":["##,
-                r##"{"type":"text","value":{"text":"x","style":{"strong":false,"emphasis":false,"strikethrough":false,"code":false},"link":"y"}},"##,
+                r##"{"type":"text","value":{"text":"x","style":{"strong":false,"emphasis":false,"strikethrough":false,"code":false,"highlight":false,"color":null},"link":"y"}},"##,
                 r##"{"type":"lineBreak"},{"type":"image","value":{"url":"b","alt":"a"}}]}]}]}},"##,
                 r##"{"type":"rule"},"##,
                 r##"{"type":"table","value":{"align":["right"],"##,
-                r##""header":[[{"type":"text","value":{"text":"h","style":{"strong":false,"emphasis":false,"strikethrough":false,"code":false},"link":null}}]],"##,
-                r##""rows":[[[{"type":"text","value":{"text":"c","style":{"strong":false,"emphasis":false,"strikethrough":false,"code":false},"link":null}}]]]}}]}"##,
+                r##""header":[[{"type":"text","value":{"text":"h","style":{"strong":false,"emphasis":false,"strikethrough":false,"code":false,"highlight":false,"color":null},"link":null}}]],"##,
+                r##""rows":[[[{"type":"text","value":{"text":"c","style":{"strong":false,"emphasis":false,"strikethrough":false,"code":false,"highlight":false,"color":null},"link":null}}]]]}}]}"##,
+            )
+        );
+    }
+
+    #[test]
+    fn json_shape_of_colors_is_stable() {
+        assert_eq!(
+            parse(b"> [!TIP]\n> ```js\n> let x\n> ```\n\n<font color=red>r</font>\n"),
+            concat!(
+                r##"{"blocks":[{"type":"quote","value":{"alert":"tip","blocks":[{"type":"code","value":{"lang":"js","tokens":["##,
+                r##"{"kind":"keyword","text":"let"},{"kind":null,"text":" x"}]}}]}},"##,
+                r##"{"type":"paragraph","value":[{"type":"text","value":{"text":"r","style":{"strong":false,"emphasis":false,"##,
+                r##""strikethrough":false,"code":false,"highlight":false,"color":{"light":16711680,"dark":16711680}},"link":null}}]}]}"##,
             )
         );
     }

@@ -1,20 +1,28 @@
 use std::collections::HashSet;
 
-use pulldown_cmark::{Alignment, CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{
+    Alignment, BlockQuoteKind, CodeBlockKind, Event, Options, Parser, Tag, TagEnd,
+};
 
-use crate::document::{plain_text, Align, Block, Document, Heading, Inline, ListItem, Style};
+use crate::color::{split_highlights, InlineTag, InlineTags};
+use crate::document::{
+    plain_text, Alert, Align, Block, Document, Heading, Inline, ListItem, Style,
+};
+use crate::highlight::highlight;
 
 /// Containers nested deeper than this are flattened to text, so a hostile file
 /// cannot exhaust the stack of the parser or of a recursive renderer.
 const MAX_DEPTH: usize = 32;
 
 /// Parse CommonMark plus the GitHub extensions (tables, task lists,
-/// strikethrough, footnotes) and YAML front matter.
+/// strikethrough, footnotes, alerts), YAML front matter, `==highlights==`, and
+/// the HTML tags that color text.
 pub fn parse(markdown: &str) -> Document {
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
+        | Options::ENABLE_GFM
         | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS;
     let mut builder = Builder {
         events: Parser::new_ext(markdown, options),
@@ -103,20 +111,30 @@ impl<'a> Builder<'a> {
                     CodeBlockKind::Indented => String::new(),
                 };
                 let text = without_final_newline(self.raw_text());
-                out.push(Block::Code { lang, text });
+                let tokens = highlight(&lang, &text);
+                out.push(Block::Code { lang, tokens });
             }
             Tag::MetadataBlock(_) => {
                 let text = without_final_newline(self.raw_text());
                 out.push(Block::Code {
                     lang: "yaml".to_owned(),
-                    text,
+                    tokens: highlight("yaml", &text),
                 });
             }
             Tag::HtmlBlock => {
                 let text = without_final_newline(self.raw_text());
-                out.push(Block::Html(text));
+                out.push(Block::Html(highlight("html", &text)));
             }
-            Tag::BlockQuote(_) => out.push(Block::Quote(self.blocks(depth + 1).0)),
+            Tag::BlockQuote(kind) => out.push(Block::Quote {
+                alert: kind.map(|kind| match kind {
+                    BlockQuoteKind::Note => Alert::Note,
+                    BlockQuoteKind::Tip => Alert::Tip,
+                    BlockQuoteKind::Important => Alert::Important,
+                    BlockQuoteKind::Warning => Alert::Warning,
+                    BlockQuoteKind::Caution => Alert::Caution,
+                }),
+                blocks: self.blocks(depth + 1).0,
+            }),
             Tag::FootnoteDefinition(label) => out.push(Block::Footnote {
                 label: label.into_string(),
                 blocks: self.blocks(depth + 1).0,
@@ -237,6 +255,7 @@ struct Inlines {
     emphasis: usize,
     strikethrough: usize,
     links: Vec<String>,
+    tags: InlineTags,
     image: Option<(String, String)>,
     /// Images nested in the alt text of another image.
     nested_images: usize,
@@ -269,6 +288,11 @@ impl Inlines {
                     self.out.push(Inline::Image { url, alt });
                 }
             }
+            Event::InlineHtml(t) if self.image.is_none() => {
+                if self.tags.push(&t) == InlineTag::Unknown {
+                    self.text(&t, false);
+                }
+            }
             Event::Text(t) | Event::InlineHtml(t) | Event::Html(t) => self.text(&t, false),
             Event::Code(t) => self.text(&t, true),
             Event::SoftBreak => self.text(" ", false),
@@ -291,6 +315,8 @@ impl Inlines {
             emphasis: self.emphasis > 0,
             strikethrough: self.strikethrough > 0,
             code,
+            highlight: self.tags.highlight(),
+            color: self.tags.color(),
         };
         let new_link = self.links.last();
         if let Some(Inline::Text {
@@ -312,7 +338,7 @@ impl Inlines {
     }
 
     fn finish(self) -> Vec<Inline> {
-        self.out
+        split_highlights(self.out)
     }
 
     fn flush_into(&mut self, blocks: &mut Vec<Block>) {
@@ -450,18 +476,18 @@ mod tests {
             vec![
                 Block::Code {
                     lang: "yaml".into(),
-                    text: "title: x".into()
+                    tokens: highlight("yaml", "title: x")
                 },
                 Block::Code {
                     lang: "rust".into(),
-                    text: "fn a() {}\n".into()
+                    tokens: highlight("rust", "fn a() {}\n")
                 },
                 Block::Paragraph(vec![Inline::Image {
                     url: "i.png".into(),
                     alt: "al t".into()
                 }]),
                 Block::Paragraph(vec![text("<b>hi</b>")]),
-                Block::Html("<div>\nx\n</div>".into()),
+                Block::Html(highlight("html", "<div>\nx\n</div>")),
             ]
         );
     }
@@ -484,6 +510,63 @@ mod tests {
                 label: "n".into(),
                 blocks: vec![Block::Paragraph(vec![text("body")])]
             }
+        );
+    }
+
+    #[test]
+    fn colors_highlights_and_alerts() {
+        let runs = |source: &str| -> Vec<(String, bool, Option<u32>)> {
+            let doc = parse(source);
+            let [Block::Paragraph(content)] = doc.blocks.as_slice() else {
+                panic!("expected one paragraph: {doc:?}");
+            };
+            content
+                .iter()
+                .map(|inline| match inline {
+                    Inline::Text { text, style, .. } => {
+                        (text.clone(), style.highlight, style.color.map(|c| c.light))
+                    }
+                    other => panic!("unexpected {other:?}"),
+                })
+                .collect()
+        };
+        let run = |text: &str, highlight, color| (text.to_owned(), highlight, color);
+        assert_eq!(
+            runs("a ==b c== <mark>d</mark>"),
+            [
+                run("a ", false, None),
+                run("b c", true, None),
+                run(" ", false, None),
+                run("d", true, None)
+            ]
+        );
+        assert_eq!(
+            runs(
+                "a <span style=\"font-size:2em; color: #F00\">b <font color=green>c</font></span>"
+            ),
+            [
+                run("a ", false, None),
+                run("b ", false, Some(0xff0000)),
+                run("c", false, Some(0x008000))
+            ]
+        );
+        // Anything else keeps its source, as the engine does not interpret HTML.
+        for source in [
+            "a == b == c",
+            "<span>x</span>",
+            "====",
+            "a <b>b</b>",
+            "x</span>",
+        ] {
+            assert_eq!(runs(source), [run(source, false, None)]);
+        }
+        let doc = parse("> [!WARNING]\n> x");
+        assert_eq!(
+            doc.blocks,
+            [Block::Quote {
+                alert: Some(Alert::Warning),
+                blocks: vec![Block::Paragraph(vec![text("x")])]
+            }]
         );
     }
 }

@@ -2515,6 +2515,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "mdsuite-desktop"
+version = "0.1.0"
+dependencies = [
+ "mdsuite-engine",
+ "sys-locale",
+]
+
+[[package]]
 name = "mdsuite-engine"
 version = "0.1.0"
 dependencies = [
@@ -2537,9 +2545,9 @@ dependencies = [
  "eframe",
  "egui_extras",
  "image",
+ "mdsuite-desktop",
  "mdsuite-engine",
  "rfd",
- "sys-locale",
 ]
 
 [[package]]

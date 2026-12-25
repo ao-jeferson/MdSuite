@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/mdsuite-desktop",
     "crates/mdsuite-engine",
     "crates/mdsuite-ffi",
     "apps/reader",
