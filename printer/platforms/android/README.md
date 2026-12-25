@@ -22,7 +22,7 @@ To build locally, install JDK 17, Android SDK platform 36, Android NDK 27.0.1207
 cd platforms/android
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
 cargo ndk -t arm64-v8a -t x86_64 -o app/src/main/jniLibs build \
-  --manifest-path ../../Cargo.toml --release -p printer-core --lib
+  --manifest-path ../../../Cargo.toml --release -p printer-core --lib
 gradle --no-daemon assembleDebug
 ```
 

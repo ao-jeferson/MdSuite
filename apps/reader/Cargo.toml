@@ -1,0 +1,15 @@
+[package]
+name = "mdsuite-reader"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+license = "MIT"
+description = "Native Markdown reader for macOS, Windows, and Linux"
+
+[dependencies]
+eframe = "0.38"
+egui_extras = { version = "0.38", default-features = false, features = ["file", "image", "svg"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+mdsuite-engine = { path = "../../crates/mdsuite-engine" }
+rfd = "0.15.4"
+sys-locale = "0.3"

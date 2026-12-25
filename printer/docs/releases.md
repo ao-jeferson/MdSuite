@@ -11,7 +11,7 @@ Cada release deve incluir resumo, mudanças, correções, limitações conhecida
 1. Revise Issues e roadmap concluídos para a versão.
 2. Atualize a versão em `crates/printer-core/Cargo.toml` e as entradas de `CHANGELOG.md`.
 3. Revise dependências, documentação e sistemas suportados.
-4. Crie uma tag anotada `vX.Y.Z` em `main` e publique uma GitHub Release com as notas.
+4. Crie uma tag anotada `printer-vX.Y.Z` em `main` e publique uma GitHub Release com as notas.
 5. Anexe os pacotes nativos gerados pela automação e informe hashes.
 
 O GitHub Actions valida o núcleo e produz artefatos experimentais. Uma tag Windows gera um MSIX de submissão assinado temporariamente para o Partner Center; **não é um instalador para entregar pelo GitHub**. O Microsoft Store re-assina o pacote aprovado e distribui o app aos usuários. As variáveis de repositório `WINDOWS_STORE_PACKAGE_NAME` e `WINDOWS_STORE_PUBLISHER` devem conter exatamente as identidades do app reservadas no Partner Center; `WINDOWS_STORE_PUBLISHER_DISPLAY_NAME` pode definir o nome público. A prévia de branch/PR continua usando identidade genérica e certificado temporário, sem confiança para distribuição.

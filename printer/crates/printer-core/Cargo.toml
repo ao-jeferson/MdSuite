@@ -6,6 +6,7 @@ license = "MIT"
 description = "Shared document model for Markdown Virtual Printer"
 
 [dependencies]
+mdsuite-engine = { path = "../../../crates/mdsuite-engine" }
 pdf-extract = "0.12.1"
 rfd = { version = "0.15.4", optional = true }
 libc = "0.2"

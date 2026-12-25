@@ -7,10 +7,13 @@ if [[ $EUID -eq 0 ]]; then
 fi
 command -v lpadmin >/dev/null || { echo "CUPS is required (install cups first)." >&2; exit 1; }
 root_dir="$(cd "$(dirname "$0")/../.." && pwd)"
+# The release archive has target/ here; a repository checkout has it one level up.
+build_dir="$root_dir/target/release"
+[[ -d "$build_dir" ]] || build_dir="$root_dir/../target/release"
 bin_dir="${HOME}/.local/bin"
 mkdir -p "$bin_dir"
-install -m 0755 "$root_dir/target/release/mdvp-agent" "$bin_dir/mdvp-agent"
-install -m 0755 "$root_dir/target/release/mdvp-cups-backend" /tmp/mdvp-cups-backend
+install -m 0755 "$build_dir/mdvp-agent" "$bin_dir/mdvp-agent"
+install -m 0755 "$build_dir/mdvp-cups-backend" /tmp/mdvp-cups-backend
 server_bin="$(cups-config --serverbin)/backend"
 sudo install -m 0755 /tmp/mdvp-cups-backend "${server_bin}/mdvp"
 rm -f /tmp/mdvp-cups-backend

@@ -1,0 +1,41 @@
+name: Reader and engine
+
+on:
+  pull_request:
+    paths: ['apps/reader/**', 'crates/mdsuite-engine/**', 'Cargo.*', '.github/workflows/ci.yml']
+  push:
+    branches: [main]
+    paths: ['apps/reader/**', 'crates/mdsuite-engine/**', 'Cargo.*', '.github/workflows/ci.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reader:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            binary: mdsuite-reader
+          - os: macos-latest
+            binary: mdsuite-reader
+          - os: windows-2022
+            binary: mdsuite-reader.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev
+      - run: cargo fmt -p mdsuite-engine -p mdsuite-reader -- --check
+      - run: cargo clippy --locked --release -p mdsuite-engine -p mdsuite-reader --all-targets -- -D warnings
+      - run: cargo test --locked --release -p mdsuite-engine -p mdsuite-reader
+      - run: cargo build --locked --release -p mdsuite-reader
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mdsuite-reader-${{ runner.os }}
+          path: target/release/${{ matrix.binary }}

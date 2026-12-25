@@ -2,12 +2,18 @@ name: Android printer app
 
 on:
   pull_request:
+    paths: ['printer/**', 'crates/mdsuite-engine/**', 'Cargo.*', '.github/workflows/printer-android.yml']
   push:
     branches: [main]
+    paths: ['printer/**', 'crates/mdsuite-engine/**', 'Cargo.*', '.github/workflows/printer-android.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: printer
 
 jobs:
   build-android:
@@ -29,18 +35,18 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
       - name: Build Rust core for Android
-        working-directory: platforms/android
+        working-directory: printer/platforms/android
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
           cargo ndk -t arm64-v8a -t x86_64 -o app/src/main/jniLibs build \
-            --manifest-path ../../Cargo.toml --release -p printer-core --lib
+            --manifest-path ../../../Cargo.toml --release -p printer-core --lib
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
       - name: Build installable APK
-        working-directory: platforms/android
+        working-directory: printer/platforms/android
         run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: markdown-virtual-printer-android
-          path: platforms/android/app/build/outputs/apk/debug/app-debug.apk
+          path: printer/platforms/android/app/build/outputs/apk/debug/app-debug.apk
