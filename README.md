@@ -19,7 +19,8 @@ Requer Rust 1.95 ou posterior. No Linux, instale também `libgtk-3-dev`.
 cargo run --release -p mdsuite-reader -- arquivo.md
 ```
 
-- Abre arquivos pelo botão, por `Ctrl+O` (`Cmd+O` no macOS), arrastando para a janela ou pela linha de comando.
+- Abre um arquivo ou uma pasta inteira pelos botões, por `Ctrl+O` e `Ctrl+Shift+O` (`Cmd` no macOS), arrastando para a janela ou pela linha de comando.
+- Ao abrir uma pasta, lista os arquivos Markdown dela e das subpastas, com filtro por nome. Pastas ocultas, `node_modules` e `target` ficam de fora.
 - Mostra tabelas, listas de tarefas, notas de rodapé, código colorido e imagens locais.
 - Recarrega o arquivo quando outro programa o altera.
 - Não acessa a rede sozinho: imagens remotas aparecem como link. Links do documento nunca abrem programas.

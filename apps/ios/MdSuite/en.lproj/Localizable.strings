@@ -5,3 +5,8 @@
 "To do" = "To do";
 "Section not found: %@" = "Section not found: %@";
 "The reader cannot open this link: %@" = "The reader cannot open this link: %@";
+"Open file" = "Open file";
+"Open folder" = "Open folder";
+"Files" = "Files";
+"Filter by name" = "Filter by name";
+"No Markdown files in this folder" = "No Markdown files in this folder";

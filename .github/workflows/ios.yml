@@ -48,9 +48,13 @@ jobs:
           xcrun simctl launch "$device" "$id" -open "$documents/sample.md" -AppleLanguages '(pt-BR)'
           sleep 20
           xcrun simctl io "$device" screenshot ios.png
+          xcrun simctl terminate "$device" "$id"
+          xcrun simctl launch "$device" "$id" -open "$documents/" -AppleLanguages '(pt-BR)'
+          sleep 10
+          xcrun simctl io "$device" screenshot ios-folder.png
           xcrun simctl spawn "$device" launchctl list | grep "$id"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ios-screenshot
-          path: ios.png
+          path: ios*.png

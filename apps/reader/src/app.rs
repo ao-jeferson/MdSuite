@@ -8,6 +8,7 @@ use eframe::egui::{
 };
 use mdsuite_engine::Document;
 
+use crate::library::Library;
 use crate::links::{self, Target};
 use crate::strings::{self, Strings};
 use crate::view::DocumentView;
@@ -16,10 +17,14 @@ pub const APP_NAME: &str = "MdSuite Reader";
 const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const RELOAD_CHECK: Duration = Duration::from_secs(1);
 const OPEN_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
+const OPEN_FOLDER_SHORTCUT: KeyboardShortcut =
+    KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), Key::O);
 
 pub struct Reader {
     strings: &'static Strings,
     open: Option<OpenFile>,
+    library: Option<Library>,
+    show_files: bool,
     show_outline: bool,
     message: Option<String>,
 }
@@ -38,13 +43,28 @@ impl Reader {
         let mut reader = Self {
             strings: strings::for_system(),
             open: None,
+            library: None,
+            show_files: true,
             show_outline: true,
             message: None,
         };
         if let Some(path) = path {
-            reader.open_file(ctx, path, None);
+            reader.open_paths(ctx, vec![path]);
         }
         reader
+    }
+
+    /// Open one file on its own, or list the documents of folders and of
+    /// several files at once.
+    fn open_paths(&mut self, ctx: &Context, paths: Vec<PathBuf>) {
+        match paths.as_slice() {
+            [] => {}
+            [file] if !file.is_dir() => self.open_file(ctx, file.clone(), None),
+            _ => {
+                self.library = Some(Library::open(ctx, paths));
+                self.show_files = true;
+            }
+        }
     }
 
     fn open_file(&mut self, ctx: &Context, path: PathBuf, section: Option<&str>) {
@@ -99,6 +119,12 @@ impl Reader {
         }
     }
 
+    fn pick_folder(&mut self, ctx: &Context) {
+        if let Some(path) = rfd::FileDialog::new().pick_folder() {
+            self.open_paths(ctx, vec![path]);
+        }
+    }
+
     /// Pick up edits made in another program, keeping the reading position.
     fn reload_if_changed(&mut self, ctx: &Context) {
         let Some(file) = &mut self.open else { return };
@@ -123,6 +149,17 @@ impl Reader {
                 .clicked()
             {
                 self.pick_file(&ui.ctx().clone());
+            }
+            let shortcut = ui.ctx().format_shortcut(&OPEN_FOLDER_SHORTCUT);
+            if ui
+                .button(self.strings.open_folder)
+                .on_hover_text(shortcut)
+                .clicked()
+            {
+                self.pick_folder(&ui.ctx().clone());
+            }
+            if self.library.is_some() {
+                ui.toggle_value(&mut self.show_files, self.strings.files);
             }
             if self.open.is_some() {
                 ui.toggle_value(&mut self.show_outline, self.strings.outline);
@@ -191,11 +228,19 @@ impl eframe::App for Reader {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.reload_if_changed(&ctx);
+        // The longer shortcut goes first, because Cmd+O also matches Cmd+Shift+O.
+        if ctx.input_mut(|i| i.consume_shortcut(&OPEN_FOLDER_SHORTCUT)) {
+            self.pick_folder(&ctx);
+        }
         if ctx.input_mut(|i| i.consume_shortcut(&OPEN_SHORTCUT)) {
             self.pick_file(&ctx);
         }
-        let dropped = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_owned()));
-        if let Some(path) = dropped {
+        let dropped = ctx.input(|i| {
+            let files = i.raw.dropped_files.iter();
+            files.map(|file| file.path().to_owned()).collect()
+        });
+        self.open_paths(&ctx, dropped);
+        if let Some(path) = self.library.as_mut().and_then(Library::poll) {
             self.open_file(&ctx, path, None);
         }
 
@@ -214,8 +259,25 @@ impl eframe::App for Reader {
                 });
             });
         }
+        if self.show_files {
+            if let Some(library) = &mut self.library {
+                let current = self.open.as_ref().map(|file| file.path.as_path());
+                let clicked = egui::Panel::left("files")
+                    .resizable(true)
+                    .default_size(230.0)
+                    .show(ui, |ui| {
+                        ui.add_space(4.0);
+                        library.show(ui, self.strings, current)
+                    })
+                    .inner;
+                if let Some(path) = clicked {
+                    self.open_file(&ctx, path, None);
+                }
+            }
+        }
         if self.open.is_some() && self.show_outline {
-            egui::Panel::left("outline")
+            // Beside the text, so the two lists do not sit together.
+            egui::Panel::right("outline")
                 .resizable(true)
                 .default_size(230.0)
                 .show(ui, |ui| self.outline(ui));
