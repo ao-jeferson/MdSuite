@@ -23,6 +23,14 @@ pub fn read(data: &[u8]) -> Result<Document, String> {
     let (mut pages, pictures) = page::read(data)?;
     margin::remove_repeated(&mut pages);
     let mut pages: Vec<_> = pages.into_iter().map(layout::read).collect();
+    for page in &mut pages {
+        // A background as large as the page holds all of it.
+        while let [Piece::Group(_)] = page.as_slice() {
+            if let Some(Piece::Group(inside)) = page.pop() {
+                *page = inside;
+            }
+        }
+    }
     markdown::join_tables(&mut pages);
     Ok(Document { pages, pictures })
 }

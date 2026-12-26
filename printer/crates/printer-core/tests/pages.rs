@@ -39,3 +39,9 @@ fn macos_letters() {
     check("macos-letters", 0);
     check("macos-digits", 0);
 }
+
+/// A table and a paragraph that go on in the next page, over a background.
+#[test]
+fn page_break() {
+    check("page-break", 0);
+}
