@@ -7,10 +7,11 @@ Suíte Markdown nativa sobre um motor único em Rust.
 | Motor | [`crates/mdsuite-engine`](crates/mdsuite-engine) | Usado pelo leitor e pela impressora |
 | Leitor para Mac, iPhone e iPad | [`apps/apple`](apps/apple) | SwiftUI |
 | Leitor para Linux | [`apps/linux`](apps/linux) | GTK 4 e libadwaita |
-| Leitor para Windows | [`apps/reader`](apps/reader) | Interface provisória em egui; será trocada por WinUI |
+| Leitor para Windows | [`apps/windows`](apps/windows) | WinUI 3 |
+| Leitor para Android | [`apps/android`](apps/android) | Jetpack Compose |
 | Impressora `.md` | [`printer`](printer/README.pt-BR.md) | Protótipos para macOS, Windows, Linux e Android |
 
-O leitor para Android ainda não existe. Veja a [arquitetura](docs/architecture.md).
+Veja a [arquitetura](docs/architecture.md). A primeira interface de computador, em egui, continua em [`apps/reader`](apps/reader).
 
 ## Leitor para Linux
 
@@ -25,9 +26,18 @@ O segundo comando instala o leitor em `~/.local`, sem `sudo`, e o torna o aplica
 
 ## Leitor para Windows
 
-```sh
-cargo run --release -p mdsuite-reader -- arquivo.md
+Requer o SDK do .NET 10, o Rust e as ferramentas de C++ do Visual Studio.
+
+```powershell
+dotnet publish apps/windows/MdSuite.csproj -c Release -r win-x64 -p:Platform=x64 -o out/MdSuite
+out/MdSuite/MdSuite.exe arquivo.md
 ```
+
+A pasta `out/MdSuite` roda sem instalar nada. Para ARM, use `win-arm64` e `ARM64`. Ainda não há instalador nem assinatura.
+
+## Leitor para Android
+
+Veja os comandos em [`.github/workflows/android.yml`](.github/workflows/android.yml), que também abre o leitor em um emulador. Ainda não há versão assinada para instalação.
 
 ## O que os leitores fazem
 

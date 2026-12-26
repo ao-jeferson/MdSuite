@@ -39,4 +39,16 @@ $named = {
     $window.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $condition)
 }
 if (-not (& $named 'Leitor do MdSuite')) { throw 'The document is not on screen' }
+
+# The rest of the page: table, code and colors.
+$window.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).SetWindowVisualState('Maximized')
+Start-Sleep -Seconds 2
+$canScroll = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::IsScrollPatternAvailableProperty, $true)
+$page = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $canScroll) |
+    Where-Object { $_.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).Current.VerticallyScrollable } |
+    Sort-Object { $_.Current.BoundingRectangle.Width } | Select-Object -Last 1
+$page.GetCurrentPattern([System.Windows.Automation.ScrollPattern]::Pattern).SetScrollPercent(-1, 100)
+Start-Sleep -Seconds 2
+Save-Screen 'light-2.png'
 Stop-Process -Id $reader.Id
