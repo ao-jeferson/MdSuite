@@ -3,7 +3,7 @@ plugins {
 }
 
 // A release passes its version and signing key in the environment.
-def release = System.getenv('MDSUITE_VERSION')
+def releaseVersion = System.getenv('MDSUITE_VERSION')
 def keystore = System.getenv('MDSUITE_KEYSTORE')
 
 android {
@@ -14,8 +14,8 @@ android {
         applicationId 'org.markdownvirtualprinter.android'
         minSdk 26
         targetSdk 35
-        versionCode release ? release.tokenize('.')*.toInteger().inject(0) { code, part -> code * 1000 + part } : 1
-        versionName release ?: '0.1.1'
+        versionCode releaseVersion ? releaseVersion.tokenize('.')*.toInteger().inject(0) { code, part -> code * 1000 + part } : 1
+        versionName releaseVersion ?: '0.1.1'
         ndk {
             abiFilters 'arm64-v8a', 'x86_64'
         }
