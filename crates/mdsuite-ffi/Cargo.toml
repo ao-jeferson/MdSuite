@@ -1,0 +1,13 @@
+[package]
+name = "mdsuite-ffi"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "C interface to the MdSuite engine for apps written in other languages"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+mdsuite-engine = { path = "../mdsuite-engine", features = ["serde"] }
+serde_json = "1"

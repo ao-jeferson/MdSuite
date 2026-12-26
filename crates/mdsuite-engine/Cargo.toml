@@ -1,0 +1,10 @@
+[package]
+name = "mdsuite-engine"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Shared Markdown engine for the MdSuite reader and virtual printer"
+
+[dependencies]
+pulldown-cmark = { version = "0.13", default-features = false }
+serde = { version = "1", features = ["derive"], optional = true }

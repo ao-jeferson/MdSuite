@@ -1,0 +1,15 @@
+/target/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+platforms/windows/bin/
+platforms/windows/obj/
+platforms/windows/AppPackages/
+platforms/windows/Packages/
+.gradle/
+local.properties
+platforms/android/.gradle/
+platforms/android/app/build/
+platforms/android/app/src/main/jniLibs/**/*.so

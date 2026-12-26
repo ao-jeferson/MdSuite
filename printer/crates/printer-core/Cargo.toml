@@ -1,0 +1,36 @@
+[package]
+name = "printer-core"
+version = "0.1.1"
+edition = "2021"
+license = "MIT"
+description = "Shared document model for Markdown Virtual Printer"
+
+[dependencies]
+mdsuite-engine = { path = "../../../crates/mdsuite-engine" }
+hayro-interpret = "0.10.0"
+png = "0.18"
+rfd = { version = "0.15.4", optional = true }
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }
+
+[features]
+default = []
+desktop-ui = ["dep:rfd", "dep:objc2", "dep:objc2-app-kit"]
+unix-printer = []
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+path = "src/lib.rs"
+
+[[bin]]
+name = "mdvp-agent"
+path = "src/bin/agent.rs"
+required-features = ["desktop-ui", "unix-printer"]
+
+[[bin]]
+name = "mdvp-cups-backend"
+path = "src/bin/cups_backend.rs"
+required-features = ["unix-printer"]

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">MdSuite</string>
+    <string name="open">Open file</string>
+    <string name="open_folder">Open folder</string>
+    <string name="files">Files</string>
+    <string name="filter">Filter by name</string>
+    <string name="scanning">Looking for files…</string>
+    <string name="no_files">No Markdown files in this folder.</string>
+    <string name="truncated">This folder is very large: the list shows only the first 5,000 files.</string>
+    <string name="outline">Outline</string>
+    <string name="welcome">Open a Markdown file</string>
+    <string name="welcome_hint">Choose a .md file, or a folder to see all of its documents.</string>
+    <string name="open_failed">Could not open %1$s</string>
+    <string name="too_large">The file is over the 64 MiB limit.</string>
+    <string name="missing_section">Section not found: %1$s</string>
+    <string name="unsupported_link">The reader cannot open this link: %1$s</string>
+    <string name="note">Note</string>
+    <string name="tip">Tip</string>
+    <string name="important">Important</string>
+    <string name="warning">Warning</string>
+    <string name="caution">Caution</string>
+</resources>
