@@ -12,12 +12,18 @@ function Save-Screen([string]$Name) {
     $graphics = [System.Drawing.Graphics]::FromImage($picture)
     $graphics.CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
     $picture.Save((Join-Path (Resolve-Path screenshots) $Name))
+    # A small copy in the log, to look at without a download.
+    $small = New-Object System.Drawing.Bitmap $picture, 900, ([int](900 * $area.Height / $area.Width))
+    $data = New-Object System.IO.MemoryStream
+    $small.Save($data, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+    Write-Host "$Name data:image/jpeg;base64,$([Convert]::ToBase64String($data.ToArray()))"
 }
 
 $reader = Start-Process (Resolve-Path $App) -ArgumentList (Resolve-Path apps/apple) -PassThru
 Start-Sleep -Seconds 12
 Save-Screen 'light.png'
 if ($reader.HasExited) {
+    Get-Content (Join-Path ([System.IO.Path]::GetTempPath()) 'MdSuite-error.txt') -ErrorAction SilentlyContinue
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 5 |
         Format-List TimeCreated, ProviderName, Message
     throw "The reader closed with code $($reader.ExitCode)"

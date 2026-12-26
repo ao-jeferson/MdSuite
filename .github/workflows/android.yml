@@ -48,6 +48,7 @@ jobs:
         with:
           name: mdsuite-Android
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+      - run: sudo apt-get install -y imagemagick
       - name: Allow the emulator to use the processor
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
