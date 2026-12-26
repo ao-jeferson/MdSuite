@@ -156,11 +156,11 @@ private fun Paragraph(
                 text += inline
                 continue
             }
-            if (text.isNotEmpty()) parts += text
-            parts += uri to inline.alt
+            if (text.isNotEmpty()) parts.add(text)
+            parts.add(uri to inline.alt)
             text = mutableListOf()
         }
-        if (text.isNotEmpty()) parts += text
+        if (text.isNotEmpty()) parts.add(text)
         parts.toList()
     }
     val colors = LocalDocumentColors.current
