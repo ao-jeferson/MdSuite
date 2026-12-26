@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use hayro_interpret::kurbo::{Affine, BezPath, Point, Shape as _};
+use hayro_interpret::kurbo::{stroke, Affine, BezPath, Point, Shape as _, Stroke, StrokeOpts};
 
 use super::page::Page;
 
@@ -20,6 +20,12 @@ const JOINED: [&str; 14] = [
 const SAME_DRAWING: f64 = 0.92;
 /// Likeness to the same letter in another typeface.
 const SAME_LETTER: f64 = 0.85;
+/// How far ahead of any other letter a less certain one must be.
+const CLEAR_LEAD: f64 = 0.08;
+/// Marks a second drawing of the same letter.
+const VARIANT: char = '\u{1}';
+/// Stands for a letter that could not be recognized.
+pub const UNKNOWN: char = '\u{fffd}';
 
 const COLUMNS: usize = 20;
 const ROWS: usize = 26;
@@ -172,32 +178,51 @@ impl Letters {
             .map_or(0.0, |(_, own)| likeness(own, raster))
     }
 
-    fn closest(&self, raster: &Raster, advance: f64) -> Option<(&str, f64)> {
-        self.0
+    /// The most similar letter, its likeness, and its lead over the next one.
+    fn closest(&self, raster: &Raster, advance: f64) -> Option<(&str, f64, f64)> {
+        let mut found: Vec<(&str, f64)> = self
+            .0
             .iter()
             .filter(|(_, (drawing, _))| (0.6..1.6).contains(&(drawing.advance / advance.max(1.0))))
-            .map(|(text, (_, own))| (text.as_str(), likeness(own, raster)))
-            .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(a.0)))
+            .map(|(text, (_, own))| (text.trim_end_matches(VARIANT), likeness(own, raster)))
+            .collect();
+        found.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+        let (text, best) = *found.first()?;
+        let next = found.iter().find(|(other, _)| *other != text);
+        Some((
+            text,
+            best,
+            best - next.map_or(0.0, |(_, likeness)| *likeness),
+        ))
     }
 }
 
-/// The text of a drawing, or nothing when it is the symbol of an icon font.
+/// The text of a drawing. It is empty for the symbol of an icon font, and a
+/// replacement mark for a letter that should be there but is not known.
 fn recognize(drawing: &Drawing, own: &Letters, plain: &Letters) -> String {
     let raster = raster(&drawing.outline, drawing.advance);
     let given = plain.likeness(&drawing.text, &raster);
     let similar = plain.closest(&raster, drawing.advance);
-    let best = similar.map_or(0.0, |(_, likeness)| likeness);
+    let best = similar.map_or(0.0, |(_, likeness, _)| likeness);
     // The number of a letter can be the letter itself, by chance.
-    if given >= 0.72 && given >= best - 0.05 {
+    if given >= SAME_LETTER && given >= best - 0.05 {
         return drawing.text.clone();
     }
     let same = own.closest(&raster, drawing.advance);
-    match (same, similar) {
-        // Another typeface is never quite the same, so it needs less to win.
-        (Some((text, likeness)), _) if likeness >= SAME_DRAWING && likeness > best + 0.02 => {
+    // Another typeface is never quite the same, so it needs less to win.
+    if let Some((text, likeness, _)) = same {
+        if likeness >= SAME_DRAWING && likeness > best + 0.02 {
+            return text.to_owned();
+        }
+    }
+    let is_letter = !own.0.is_empty();
+    match similar {
+        Some((text, likeness, lead))
+            if likeness >= SAME_LETTER || is_letter && likeness >= 0.75 && lead >= CLEAR_LEAD =>
+        {
             text.to_owned()
         }
-        (_, Some((text, likeness))) if likeness >= SAME_LETTER => text.to_owned(),
+        _ if is_letter => UNKNOWN.to_string(),
         _ => String::new(),
     }
 }
@@ -249,7 +274,24 @@ fn plain_letters() -> Letters {
         }
     }
     letters.join();
+    letters.add(&flat_three());
     letters
+}
+
+/// The other common form of the 3, with a straight top.
+fn flat_three() -> Drawing {
+    let mut line = BezPath::new();
+    line.move_to((70.0, 685.0));
+    line.line_to((460.0, 685.0));
+    line.line_to((190.0, 415.0));
+    line.curve_to((330.0, 440.0), (460.0, 350.0), (460.0, 220.0));
+    line.curve_to((460.0, 100.0), (375.0, 22.0), (265.0, 22.0));
+    line.curve_to((175.0, 22.0), (105.0, 75.0), (75.0, 155.0));
+    Drawing {
+        text: format!("3{VARIANT}"),
+        outline: stroke(line, &Stroke::new(80.0), &StrokeOpts::default(), 1.0),
+        advance: 570.0,
+    }
 }
 
 fn sample_pdf() -> Vec<u8> {

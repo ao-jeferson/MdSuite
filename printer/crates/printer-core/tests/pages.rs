@@ -37,4 +37,5 @@ fn cards() {
 #[test]
 fn macos_letters() {
     check("macos-letters", 0);
+    check("macos-digits", 0);
 }

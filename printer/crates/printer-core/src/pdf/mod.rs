@@ -22,10 +22,9 @@ pub struct Document {
 pub fn read(data: &[u8]) -> Result<Document, String> {
     let (mut pages, pictures) = page::read(data)?;
     margin::remove_repeated(&mut pages);
-    Ok(Document {
-        pages: pages.into_iter().map(layout::read).collect(),
-        pictures,
-    })
+    let mut pages: Vec<_> = pages.into_iter().map(layout::read).collect();
+    markdown::join_tables(&mut pages);
+    Ok(Document { pages, pictures })
 }
 
 impl Document {

@@ -1,6 +1,7 @@
 //! Writes the pieces of the pages as Markdown.
 
 use super::layout::{for_each_segment, Piece};
+use super::repair::UNKNOWN;
 use super::text::{Segment, Span};
 
 enum Block {
@@ -359,7 +360,8 @@ impl Writer {
     fn paragraph(&mut self, open: Open, quoted: bool) {
         let text = self.lines_text(&open.lines, open.right);
         let last = &open.lines[open.lines.len() - 1];
-        let is_full = open.lines.len() > 1 && last.rect.x1 > open.right - last.size * 4.0;
+        let is_line = open.lines.len() > 1 || text.chars().count() > 40;
+        let is_full = is_line && last.rect.x1 > open.right - last.size * 4.0;
         let runs_on = is_full && !text.ends_with(['.', ':', '!', '?', ';']);
         // The paragraph goes on in the next column or page.
         if self.runs_on && text.starts_with(char::is_lowercase) {
@@ -574,8 +576,9 @@ fn next_number(text: &str, open: Option<&Open>) -> Option<(String, usize)> {
         return None;
     };
     let number: u32 = marker.strip_suffix('.')?.parse().ok()?;
-    let has_mark = text.starts_with(". ") || text.starts_with(") ");
-    has_mark.then(|| (format!("{}.", number + 1), 2))
+    let rest = text.strip_prefix(UNKNOWN)?;
+    let has_mark = rest.starts_with(". ") || rest.starts_with(") ");
+    has_mark.then(|| (format!("{}.", number + 1), 3))
 }
 
 fn cut_start(line: &mut Segment, mut length: usize) {
@@ -609,6 +612,40 @@ fn is_measure(text: &str) -> bool {
 }
 
 // ---- Tables without lines ----
+
+/// Move the rows at the end of a page to the next one, where their table goes
+/// on, so that it is written whole.
+pub fn join_tables(pages: &mut [Vec<Piece>]) {
+    let is_row = |piece: &&Piece| matches!(piece, Piece::Line(line) if line.len() > 1);
+    for index in 1..pages.len() {
+        let (before, after) = pages.split_at_mut(index);
+        let (before, after) = (&mut before[index - 1], &mut after[0]);
+        let count = before.iter().rev().take_while(is_row).count();
+        let first = before.len() - count;
+        let mut rows: Vec<Vec<Segment>> = Vec::new();
+        for piece in before[first..]
+            .iter()
+            .chain(after.iter().take_while(is_row))
+        {
+            if let Piece::Line(line) = piece {
+                rows.push(line.clone());
+            }
+        }
+        if count == 0 || rows.len() == count || columns(&rows).is_none() {
+            continue;
+        }
+        // As if they were just above the first row of the page.
+        let next = &rows[count][0];
+        let step = next.baseline - next.size * 2.0 - rows[count - 1][0].baseline;
+        let mut moved = before.split_off(first);
+        for piece in &mut moved {
+            if let Piece::Line(line) = piece {
+                line.iter_mut().for_each(|segment| segment.baseline += step);
+            }
+        }
+        after.splice(0..0, moved);
+    }
+}
 
 /// The columns that the rows share, or `None` if they do not line up.
 fn columns(rows: &[Vec<Segment>]) -> Option<Vec<(f64, f64)>> {
