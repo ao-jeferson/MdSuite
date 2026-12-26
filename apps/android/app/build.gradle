@@ -4,6 +4,10 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
+// A release passes its version and signing key in the environment.
+def releaseVersion = System.getenv('MDSUITE_VERSION')
+def keystore = System.getenv('MDSUITE_KEYSTORE')
+
 android {
     namespace 'io.github.ao_jeferson.mdsuite'
     compileSdk 36
@@ -12,10 +16,26 @@ android {
         applicationId 'io.github.ao_jeferson.mdsuite'
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '0.1.0'
+        versionCode releaseVersion ? releaseVersion.tokenize('.')*.toInteger().inject(0) { code, part -> code * 1000 + part } : 1
+        versionName releaseVersion ?: '0.1.0'
         ndk {
             abiFilters 'arm64-v8a', 'x86_64'
+        }
+    }
+
+    if (keystore) {
+        signingConfigs {
+            release {
+                storeFile file(keystore)
+                storePassword System.getenv('MDSUITE_KEYSTORE_PASSWORD')
+                keyAlias 'mdsuite'
+                keyPassword System.getenv('MDSUITE_KEYSTORE_PASSWORD')
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig signingConfigs.release
+            }
         }
     }
 

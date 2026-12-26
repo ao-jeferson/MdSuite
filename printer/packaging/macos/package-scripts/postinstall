@@ -1,0 +1,15 @@
+#!/bin/bash
+# Start the printer for the person at the computer, and add it to the print dialog.
+set -e
+label=io.github.ao-jeferson.mdsuite.printer
+id=$(id -u "$(stat -f %Su /dev/console)")
+
+launchctl bootstrap "gui/$id" "/Library/LaunchAgents/$label.plist"
+for _ in $(seq 100); do
+  nc -z 127.0.0.1 8631 2>/dev/null && break
+  sleep 0.1
+done
+# A job that fails is dropped, so it never stops the queue.
+lpadmin -p Markdown_Virtual_Printer -E -D "Markdown Virtual Printer" \
+  -v ipp://127.0.0.1:8631/ipp/print/mdvp_report -m everywhere \
+  -o printer-is-shared=false -o printer-error-policy=abort-job
