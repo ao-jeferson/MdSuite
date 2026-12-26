@@ -25,7 +25,7 @@ sleep 8
 screenshot light
 adb shell uiautomator dump /sdcard/window.xml > /dev/null
 adb exec-out cat /sdcard/window.xml > screenshots/window.xml
-adb shell input swipe 500 1500 500 200 200
+adb shell input swipe 150 550 150 50 200
 sleep 2
 screenshot light-2
 adb shell cmd uimode night yes

@@ -61,7 +61,6 @@ internal sealed partial class ReaderWindow : Window
         {
             Content = rows,
             Visibility = Visibility.Collapsed,
-            Background = (Brush)Application.Current.Resources["LayerFillColorDefaultBrush"],
         };
         welcome = new StackPanel
         {

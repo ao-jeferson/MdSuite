@@ -49,7 +49,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,8 +75,7 @@ fun RowView(row: Row, picture: (String) -> Uri?, follow: (String) -> Unit) {
                 row.marker.orEmpty(),
                 Modifier.widthIn(min = INDENT).padding(top = 3.dp, end = 6.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 16.sp,
-                lineHeight = 25.sp,
+                style = BODY,
             )
         }
         Box(Modifier.weight(1f)) { BlockView(row, picture, follow) }
@@ -311,6 +312,7 @@ private fun Style.span(colors: DocumentColors, codeBackground: Color) = SpanStyl
     fontWeight = if (strong) FontWeight.Bold else null,
     fontStyle = if (emphasis) FontStyle.Italic else null,
     fontFamily = if (code) FontFamily.Monospace else null,
+    fontSize = if (code) 0.9.em else TextUnit.Unspecified,
     textDecoration = if (strikethrough) TextDecoration.LineThrough else null,
     background = when {
         highlight -> colors.highlight
