@@ -30,6 +30,8 @@ jobs:
         run: dotnet publish apps/windows/MdSuite.csproj -c Release -r win-x64 -p:Platform=x64 -o out/MdSuite
       - shell: pwsh
         run: |
+          Get-ChildItem out/MdSuite -Recurse -Include *.pri,*.xbf | ForEach-Object { "FILE publish $($_.FullName) $($_.Length)" }
+          Get-ChildItem apps/windows/bin -Recurse -Include *.pri | ForEach-Object { "FILE build $($_.FullName) $($_.Length)" }
           $k='HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
           New-Item $k -Force | Out-Null; Set-ItemProperty $k DumpFolder C:\dumps; Set-ItemProperty $k DumpType 2 -Type DWord
           New-Item -ItemType Directory -Force C:\dumps | Out-Null
