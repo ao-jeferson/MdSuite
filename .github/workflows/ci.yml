@@ -2,10 +2,10 @@ name: Reader and engine
 
 on:
   pull_request:
-    paths: ['apps/reader/**', 'crates/**', 'Cargo.*', '.github/workflows/ci.yml']
+    paths: ['apps/linux/**', 'apps/reader/**', 'crates/**', 'Cargo.*', '.github/workflows/ci.yml']
   push:
     branches: [main]
-    paths: ['apps/reader/**', 'crates/**', 'Cargo.*', '.github/workflows/ci.yml']
+    paths: ['apps/linux/**', 'apps/reader/**', 'crates/**', 'Cargo.*', '.github/workflows/ci.yml']
   workflow_dispatch:
 
 concurrency:
@@ -41,3 +41,27 @@ jobs:
         with:
           name: mdsuite-reader-${{ runner.os }}
           path: target/release/${{ matrix.binary }}
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev xvfb
+      - run: cargo fmt -p mdsuite-linux -- --check
+      - run: cargo clippy --locked --release -p mdsuite-linux --all-targets -- -D warnings
+      - run: cargo build --locked --release -p mdsuite-linux
+      - name: Open a document
+        run: |
+          status=0
+          timeout 10 xvfb-run -a dbus-run-session -- target/release/mdsuite apps/apple/sample.md 2> log.txt || status=$?
+          cat log.txt
+          # The reader stays open until the time runs out.
+          test "$status" = 124
+          ! grep -E 'CRITICAL|panicked' log.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mdsuite-Linux-gtk
+          path: target/release/mdsuite

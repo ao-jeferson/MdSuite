@@ -4,6 +4,7 @@ members = [
     "crates/mdsuite-desktop",
     "crates/mdsuite-engine",
     "crates/mdsuite-ffi",
+    "apps/linux",
     "apps/reader",
     "printer/crates/printer-core",
     "printer/crates/ipp-adapter",

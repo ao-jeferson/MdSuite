@@ -6,18 +6,30 @@ Suíte Markdown nativa sobre um motor único em Rust.
 |---|---|---|
 | Motor | [`crates/mdsuite-engine`](crates/mdsuite-engine) | Usado pelo leitor e pela impressora |
 | Leitor para Mac, iPhone e iPad | [`apps/apple`](apps/apple) | SwiftUI |
-| Leitor para Windows e Linux | [`apps/reader`](apps/reader) | Interface provisória em egui; será trocada por WinUI e GTK |
+| Leitor para Linux | [`apps/linux`](apps/linux) | GTK 4 e libadwaita |
+| Leitor para Windows | [`apps/reader`](apps/reader) | Interface provisória em egui; será trocada por WinUI |
 | Impressora `.md` | [`printer`](printer/README.pt-BR.md) | Protótipos para macOS, Windows, Linux e Android |
 
 O leitor para Android ainda não existe. Veja a [arquitetura](docs/architecture.md).
 
-## Leitor para Windows e Linux
+## Leitor para Linux
 
-Requer Rust 1.95 ou posterior. No Linux, instale também `libgtk-3-dev`.
+Requer Rust 1.95 ou posterior, GTK 4.14 e libadwaita 1.5 (Ubuntu 24.04 ou equivalente). No Debian e no Ubuntu, instale `libgtk-4-dev` e `libadwaita-1-dev`.
+
+```sh
+cargo run --release -p mdsuite-linux -- arquivo.md
+apps/linux/install.sh --default
+```
+
+O segundo comando instala o leitor em `~/.local`, sem `sudo`, e o torna o aplicativo padrão para `.md`. Sem `--default`, ele só instala.
+
+## Leitor para Windows
 
 ```sh
 cargo run --release -p mdsuite-reader -- arquivo.md
 ```
+
+## O que os leitores fazem
 
 - Abre um arquivo ou uma pasta inteira pelos botões, por `Ctrl+O` e `Ctrl+Shift+O`, arrastando para a janela ou pela linha de comando.
 - Ao abrir uma pasta, lista os arquivos Markdown dela e das subpastas, com filtro por nome. Pastas ocultas, `node_modules` e `target` ficam de fora.
