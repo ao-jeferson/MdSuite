@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="open">Abrir arquivo</string>
+    <string name="open_folder">Abrir pasta</string>
+    <string name="files">Arquivos</string>
+    <string name="filter">Filtrar por nome</string>
+    <string name="scanning">Procurando arquivos…</string>
+    <string name="no_files">Nenhum arquivo Markdown nesta pasta.</string>
+    <string name="truncated">A pasta é muito grande: a lista mostra só os primeiros 5.000 arquivos.</string>
+    <string name="outline">Sumário</string>
+    <string name="welcome">Abra um arquivo Markdown</string>
+    <string name="welcome_hint">Escolha um arquivo .md, ou uma pasta para ver todos os documentos dela.</string>
+    <string name="open_failed">Não foi possível abrir %1$s</string>
+    <string name="too_large">O arquivo passa do limite de 64 MiB.</string>
+    <string name="missing_section">Seção não encontrada: %1$s</string>
+    <string name="unsupported_link">Este link não pode ser aberto no leitor: %1$s</string>
+    <string name="note">Nota</string>
+    <string name="tip">Dica</string>
+    <string name="important">Importante</string>
+    <string name="warning">Aviso</string>
+    <string name="caution">Cuidado</string>
+</resources>

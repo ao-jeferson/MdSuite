@@ -1,0 +1,69 @@
+name: Android reader
+
+on:
+  pull_request:
+    paths: ['apps/android/**', 'crates/mdsuite-engine/**', 'Cargo.*', '.github/workflows/android.yml']
+  push:
+    branches: [main]
+    paths: ['apps/android/**', 'crates/mdsuite-engine/**', 'Cargo.*', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-36" "build-tools;35.0.0" "ndk;27.0.12077973"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+          components: rustfmt, clippy
+      - run: cargo fmt -p mdsuite-android -- --check
+      - run: cargo clippy --locked -p mdsuite-android -- -D warnings
+      - run: cargo install cargo-ndk --locked
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Build
+        working-directory: apps/android
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+          gradle --no-daemon assembleDebug lintDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mdsuite-Android
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Allow the emulator to use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Open a document in the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: apps/android/open-sample.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mdsuite-Android-screenshots
+          path: screenshots
+          if-no-files-found: ignore
