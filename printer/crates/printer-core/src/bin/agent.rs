@@ -1,7 +1,6 @@
 use printer_core::{
-    convert_print_job,
     ipc::{private_agent_socket_path, read_request, write_response},
-    OutputMode,
+    read_print_job, OutputMode, PrintedDocument,
 };
 use std::{
     fs, io,
@@ -9,7 +8,7 @@ use std::{
         fs::{FileTypeExt, MetadataExt, PermissionsExt},
         net::UnixListener,
     },
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 const TEST_OUTPUT_DIR: &str = "MDVP_TEST_OUTPUT_DIR";
@@ -79,12 +78,12 @@ fn handle_job(stream: &mut std::os::unix::net::UnixStream) -> io::Result<()> {
             ))
         }
     };
-    let markdown = convert_print_job(&job.data, &job.content_type, Some(&job.title), mode)
+    let document = read_print_job(&job.data, &job.content_type, Some(&job.title), mode)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
     let safe_name = safe_filename(&job.title);
     // Lets automated tests print without anyone at the screen.
     if let Some(folder) = std::env::var_os(TEST_OUTPUT_DIR) {
-        return fs::write(PathBuf::from(folder).join(safe_name), markdown);
+        return save(&document, &PathBuf::from(folder).join(safe_name));
     }
     bring_to_front();
     let Some(path) = rfd::FileDialog::new()
@@ -96,9 +95,41 @@ fn handle_job(stream: &mut std::os::unix::net::UnixStream) -> io::Result<()> {
         eprintln!("Saving was canceled.");
         return Ok(());
     };
-    fs::write(&path, markdown.as_bytes())?;
+    save(&document, &path)?;
     eprintln!("Saved Markdown print job to {}", path.display());
     Ok(())
+}
+
+/// Write the Markdown file, with its pictures in a folder beside it.
+fn save(document: &PrintedDocument, path: &Path) -> io::Result<()> {
+    let mut pictures = document.pictures().peekable();
+    if pictures.peek().is_none() {
+        return fs::write(path, document.markdown(None));
+    }
+    let name = path.file_stem().unwrap_or_default().to_string_lossy();
+    let folder = free_folder(path, &name)?;
+    let folder_name = folder.file_name().unwrap_or_default().to_string_lossy();
+    for (index, picture) in pictures.enumerate() {
+        fs::write(folder.join(format!("{}.png", index + 1)), picture)?;
+    }
+    fs::write(path, document.markdown(Some(&folder_name)))
+}
+
+/// Create a folder with a name that is not taken, so no file is replaced.
+fn free_folder(path: &Path, name: &str) -> io::Result<PathBuf> {
+    let mut number = 1;
+    loop {
+        let suffix = if number == 1 {
+            String::new()
+        } else {
+            format!("-{number}")
+        };
+        let folder = path.with_file_name(format!("{name}-images{suffix}"));
+        match fs::create_dir(&folder) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => number += 1,
+            result => return result.map(|()| folder),
+        }
+    }
 }
 
 fn show_error(error: &io::Error) {

@@ -9,6 +9,7 @@ use std::fmt;
 pub use mdsuite_engine::format_as_markdown;
 
 pub mod ipc;
+mod pdf;
 
 const MAX_INPUT_BYTES: usize = 256 * 1024 * 1024;
 
@@ -46,14 +47,26 @@ impl fmt::Display for ConvertError {
 
 impl std::error::Error for ConvertError {}
 
-/// Convert a text or PDF print job to Markdown. The function performs no file
-/// writes and makes no network requests; adapters own the save dialog.
-pub fn convert_print_job(
+/// A print job that was read and is ready to be written as Markdown.
+pub struct PrintedDocument {
+    content: Content,
+    title: Option<String>,
+    mode: OutputMode,
+}
+
+enum Content {
+    Pages(pdf::Document),
+    Text(String),
+}
+
+/// Read a text or PDF print job. The function performs no file writes and makes
+/// no network requests; adapters own the save dialog.
+pub fn read_print_job(
     data: &[u8],
     content_type: &str,
     title: Option<&str>,
     mode: OutputMode,
-) -> Result<String, ConvertError> {
+) -> Result<PrintedDocument, ConvertError> {
     if data.len() > MAX_INPUT_BYTES {
         return Err(ConvertError::InputTooLarge);
     }
@@ -63,35 +76,66 @@ pub fn convert_print_job(
         .next()
         .unwrap_or(content_type)
         .trim();
-    let extracted = if kind.eq_ignore_ascii_case("application/pdf") || data.starts_with(b"%PDF-") {
-        // The extractor panics on some malformed files; that must not end the service.
-        let pages = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem_by_pages(data))
+    let content = if kind.eq_ignore_ascii_case("application/pdf") || data.starts_with(b"%PDF-") {
+        // A reader bug on a malformed file must not end the service.
+        let document = std::panic::catch_unwind(|| pdf::read(data))
             .map_err(|_| ConvertError::Pdf("the file could not be read".into()))?
-            .map_err(|e| ConvertError::Pdf(e.to_string()))?;
-        let text = pages
-            .into_iter()
-            .map(|p| p.trim().to_owned())
-            .collect::<Vec<_>>()
-            .join("\n\n");
-        if text.trim().is_empty() {
+            .map_err(ConvertError::Pdf)?;
+        if document.is_empty() {
             return Err(ConvertError::NoExtractableText);
         }
-        text
+        match (mode, document.plain_text()) {
+            // Code or Markdown printed from an editor is kept as it was written.
+            (OutputMode::Formatted, Some(text)) => Content::Text(text),
+            (OutputMode::Formatted, None) => Content::Pages(document),
+            (OutputMode::MarkdownSource, _) => Content::Text(document.source()),
+        }
     } else if kind.eq_ignore_ascii_case("text/plain")
         || kind.eq_ignore_ascii_case("text/markdown")
         || kind.eq_ignore_ascii_case("application/octet-stream")
     {
-        std::str::from_utf8(data)
-            .map_err(|_| ConvertError::InvalidUtf8)?
-            .to_owned()
+        let text = std::str::from_utf8(data).map_err(|_| ConvertError::InvalidUtf8)?;
+        Content::Text(text.to_owned())
     } else {
         return Err(ConvertError::UnsupportedFormat(kind.to_owned()));
     };
-
-    Ok(match mode {
-        OutputMode::MarkdownSource => extracted.trim().to_owned(),
-        OutputMode::Formatted => format_as_markdown(&extracted, title),
+    Ok(PrintedDocument {
+        content,
+        title: title.map(str::to_owned),
+        mode,
     })
+}
+
+impl PrintedDocument {
+    /// PNG files to save as `1.png`, `2.png`, and so on in the picture folder.
+    pub fn pictures(&self) -> impl Iterator<Item = &[u8]> {
+        let pictures = match &self.content {
+            Content::Pages(document) => document.pictures.as_slice(),
+            Content::Text(_) => &[],
+        };
+        pictures.iter().map(|picture| picture.png.as_slice())
+    }
+
+    /// `picture_folder` is relative to the Markdown file. Without one, the
+    /// pictures are left out.
+    pub fn markdown(&self, picture_folder: Option<&str>) -> String {
+        let title = self.title.as_deref();
+        match (&self.content, self.mode) {
+            (Content::Pages(document), _) => document.markdown(title, picture_folder),
+            (Content::Text(text), OutputMode::Formatted) => format_as_markdown(text, title),
+            (Content::Text(text), OutputMode::MarkdownSource) => text.trim().to_owned(),
+        }
+    }
+}
+
+/// Convert a print job to Markdown text, without its pictures.
+pub fn convert_print_job(
+    data: &[u8],
+    content_type: &str,
+    title: Option<&str>,
+    mode: OutputMode,
+) -> Result<String, ConvertError> {
+    Ok(read_print_job(data, content_type, title, mode)?.markdown(None))
 }
 
 /// C ABI used by native front ends. Call once with a null output buffer to get
