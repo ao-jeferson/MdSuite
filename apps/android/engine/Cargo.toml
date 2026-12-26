@@ -1,0 +1,14 @@
+[package]
+name = "mdsuite-android"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "The MdSuite engine for the Android reader"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.21"
+mdsuite-engine = { path = "../../../crates/mdsuite-engine", features = ["serde"] }
+serde_json = "1"

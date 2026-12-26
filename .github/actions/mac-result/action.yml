@@ -1,0 +1,31 @@
+name: Mac result
+description: >
+  GitHub sometimes has no Mac available and cancels the job unrun. That must not
+  block a pull request or a release, but a Mac job that ran and failed must.
+inputs:
+  jobs:
+    description: Regular expression with the names of this run's Mac jobs
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        JOBS: ${{ inputs.jobs }}
+      run: |
+        url="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100"
+        # A job that no machine picked up has no runner.
+        gh api "$url" --jq '.jobs[] | select(.name | test(env.JOBS))
+          | [(if any(.steps[]?; .conclusion == "failure") then "failed"
+              elif .conclusion == "success" then "passed"
+              elif (.runner_id // 0) == 0 then "no-machine"
+              else "failed" end), .name] | @tsv' | tee results.tsv
+        [[ -s results.tsv ]] || { echo "::error::No job matches $JOBS"; exit 1; }
+        while IFS=$'\t' read -r result name; do
+          case "$result" in
+            no-machine) echo "::warning::$name did not run: GitHub had no Mac available" ;;
+            failed) echo "::error::$name failed"; failed=1 ;;
+          esac
+        done < results.tsv
+        exit "${failed:-0}"

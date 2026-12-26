@@ -1,0 +1,17 @@
+[package]
+name = "mdsuite-linux"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+license = "MIT"
+description = "Native Markdown reader for Linux, in GTK"
+
+[[bin]]
+name = "mdsuite"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+mdsuite-desktop = { path = "../../crates/mdsuite-desktop" }
+mdsuite-engine = { path = "../../crates/mdsuite-engine" }

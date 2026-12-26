@@ -1,0 +1,11 @@
+[package]
+name = "mdsuite-desktop"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+license = "MIT"
+description = "Files, folders, links, and text shared by the Windows and Linux readers"
+
+[dependencies]
+mdsuite-engine = { path = "../mdsuite-engine" }
+sys-locale = "0.3"

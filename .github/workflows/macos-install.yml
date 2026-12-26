@@ -1,0 +1,65 @@
+name: macOS install
+
+on:
+  pull_request:
+    paths: ['apps/apple/**', 'printer/crates/**', 'printer/packaging/macos/**', 'crates/**', 'Cargo.*', '.github/workflows/macos-install.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  install:
+    runs-on: macos-latest
+    # The mac-result job decides whether a Mac failure counts.
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install the reader and open a file as the Finder does
+        run: |
+          apps/apple/macos/install.sh
+          # Changing the default app asks the person to confirm, so name the app here.
+          printf '# Test\n' > "$RUNNER_TEMP/first.md"
+          printf '# Test\n' > "$RUNNER_TEMP/second.md"
+          title() { osascript -e 'tell application "System Events" to get name of windows of process "MdSuite"'; }
+          for file in first second; do
+            open -a MdSuite "$RUNNER_TEMP/$file.md"
+            for _ in $(seq 30); do title 2>/dev/null | grep -q "$file.md" && break; sleep 1; done
+            title | tee /dev/stderr | grep -q "$file.md"
+          done
+      - name: Install the printer and print from an app
+        if: ${{ !cancelled() }}
+        run: |
+          export MDVP_TEST_OUTPUT_DIR="$RUNNER_TEMP/printed"
+          mkdir -p "$MDVP_TEST_OUTPUT_DIR"
+          printer/packaging/macos/install.sh --default
+          swift printer/packaging/macos/print-test.swift "Markdown Virtual Printer" "Relatório"
+          for _ in $(seq 30); do [[ -n "$(ls "$MDVP_TEST_OUTPUT_DIR")" ]] && break; sleep 1; done
+          cat "$MDVP_TEST_OUTPUT_DIR"/*
+          grep -q "coração" "$MDVP_TEST_OUTPUT_DIR"/*.md
+          lpstat -d | grep -q Markdown_Virtual_Printer
+      - if: failure()
+        run: |
+          lpstat -t || true
+          cat ~/Library/Logs/MdSuite-Printer.log || true
+      - name: Remove the printer
+        if: ${{ !cancelled() }}
+        run: |
+          printer/packaging/macos/uninstall.sh
+          ! lpstat -p Markdown_Virtual_Printer
+  mac-result:
+    needs: install
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/mac-result
+        with:
+          jobs: '^install$'

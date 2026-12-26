@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/mdsuite-desktop",
+    "crates/mdsuite-engine",
+    "crates/mdsuite-ffi",
+    "apps/android/engine",
+    "apps/linux",
+    "apps/reader",
+    "printer/crates/printer-core",
+    "printer/crates/ipp-adapter",
+]
+exclude = ["printer/crates/vendor"]
+
+[patch.crates-io]
+ipp-printer-app = { path = "printer/crates/vendor/ipp-printer-app" }

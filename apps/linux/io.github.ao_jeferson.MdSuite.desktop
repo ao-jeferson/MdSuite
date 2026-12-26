@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=MdSuite
+GenericName=Markdown Reader
+GenericName[pt]=Leitor de Markdown
+Exec=mdsuite %F
+Icon=text-x-generic
+Terminal=false
+Categories=Office;Viewer;GTK;
+MimeType=text/markdown;

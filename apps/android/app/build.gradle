@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+}
+
+android {
+    namespace 'io.github.ao_jeferson.mdsuite'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.ao_jeferson.mdsuite'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+        ndk {
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
+    }
+
+    buildFeatures {
+        compose true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+// The engine, for the two processors that current devices and emulators use.
+def engine = tasks.register('buildEngine', Exec) {
+    workingDir rootDir.parentFile.parentFile
+    commandLine 'cargo', 'ndk', '-t', 'arm64-v8a', '-t', 'x86_64', '-P', '26',
+        '-o', "$projectDir/src/main/jniLibs", 'build', '--locked', '--release', '-p', 'mdsuite-android'
+}
+tasks.named('preBuild') { dependsOn engine }
+
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2025.10.01')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.activity:activity-compose:1.11.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.4'
+}
