@@ -4,8 +4,7 @@ on:
   pull_request:
     paths: ['apps/windows/**', 'crates/**', 'Cargo.*', '.github/workflows/windows.yml']
   push:
-    branches: [main]
-    paths: ['apps/windows/**', 'crates/**', 'Cargo.*', '.github/workflows/windows.yml']
+    branches: [claude/windows-debug]
   workflow_dispatch:
 
 concurrency:
@@ -29,16 +28,25 @@ jobs:
           targets: x86_64-pc-windows-msvc
       - name: Build
         run: dotnet publish apps/windows/MdSuite.csproj -c Release -r win-x64 -p:Platform=x64 -o out/MdSuite
-      - name: Open a document
-        shell: pwsh
-        run: apps/windows/open-sample.ps1 -App out/MdSuite/MdSuite.exe
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mdsuite-Windows-screenshots
-          path: screenshots
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mdsuite-Windows
-          path: out/MdSuite
+      - shell: pwsh
+        run: |
+          $k='HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item $k -Force | Out-Null; Set-ItemProperty $k DumpFolder C:\dumps; Set-ItemProperty $k DumpType 2 -Type DWord
+          New-Item -ItemType Directory -Force C:\dumps | Out-Null
+          Set-Content plain.md "Um texto simples"
+          Set-Content head.md "# T`n`ntexto **b** ``c`` [x](y)"
+          Set-Content code.md "``````js`nlet x = 1`n``````"
+          Set-Content table.md "|a|b|`n|-|-|`n|1|2|"
+          Set-Content quote.md "> [!TIP]`n> oi`n`n- a`n- b"
+          foreach ($a in '', 'plain.md','head.md','code.md','table.md','quote.md','apps/apple/sample.md','apps/apple') {
+            Remove-Item $env:TEMP\MdSuite-error.txt -ErrorAction SilentlyContinue
+            $p = if ($a) { Start-Process out/MdSuite/MdSuite.exe -ArgumentList $a -PassThru } else { Start-Process out/MdSuite/MdSuite.exe -PassThru }
+            Start-Sleep 7; $p.Refresh()
+            "RESULT '$a' exited=$($p.HasExited) title=$($p.MainWindowTitle)"
+            Get-Content $env:TEMP\MdSuite-error.txt -ErrorAction SilentlyContinue
+            if (-not $p.HasExited) { Stop-Process $p.Id }
+          }
+          Start-Sleep 5
+          $cdb = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction SilentlyContinue
+          "cdb: $cdb"; $d = Get-ChildItem C:\dumps | Select-Object -First 1; "$($d.FullName)"
+          if ($cdb -and $d) { & $cdb -z $d.FullName -y 'srv*C:\sym*https://msdl.microsoft.com/download/symbols' -c '!analyze -v; q' | Select-Object -First 220 }
