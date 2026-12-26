@@ -190,34 +190,64 @@ fn boxes(page: &Page) -> Vec<Rect> {
 
 fn order(items: Vec<Item>) -> Vec<Piece> {
     let mut out = Vec::new();
-    if let Some(columns) = prose_columns(&items) {
-        let mut columns = columns;
-        let after = below_columns(&mut columns, items.len());
+    let mut bands = bands(items);
+    while !bands.is_empty() {
+        let count = prose_bands(&bands);
+        if count == 0 {
+            // Cards side by side stay together even if a strip crosses them.
+            let mut band = bands.remove(0);
+            while bands
+                .first()
+                .is_some_and(|next| is_side_by_side(&band, next))
+            {
+                band.extend(bands.remove(0));
+            }
+            band_pieces(band, &mut out);
+            continue;
+        }
+        let run: Vec<Item> = bands.drain(..count).flatten().collect();
+        let total = run.len();
+        let mut columns = prose_columns(&run).unwrap_or_default();
+        let after = below_columns(&mut columns, total);
         for column in columns {
             // Its own group, so a paragraph does not run into the next column.
             out.push(Piece::Group(order(column)));
         }
         out.extend(order(after));
-        return out;
-    }
-    let mut open: Option<Vec<Item>> = None;
-    for band in bands(items) {
-        open = Some(match open.take() {
-            None => band,
-            Some(mut above) if is_side_by_side(&above, &band) => {
-                above.extend(band);
-                above
-            }
-            Some(above) => {
-                band_pieces(above, &mut out);
-                band
-            }
-        });
-    }
-    if let Some(band) = open {
-        band_pieces(band, &mut out);
     }
     out
+}
+
+/// How many bands from the first one are columns of running text. A line over
+/// all the columns, such as a title, ends them.
+fn prose_bands(bands: &[Vec<Item>]) -> usize {
+    let mut run: Vec<Item> = Vec::new();
+    let mut count = 0;
+    for band in bands {
+        run.extend(band.iter().cloned());
+        if run.len() > 1 && column_parts(&run).len() < 2 {
+            run.truncate(run.len() - band.len());
+            break;
+        }
+        count += 1;
+    }
+    if prose_columns(&run).is_some() {
+        count
+    } else {
+        0
+    }
+}
+
+fn column_parts(items: &[Item]) -> Vec<Vec<Item>> {
+    let mut sizes: Vec<f64> = items
+        .iter()
+        .filter_map(Item::text)
+        .map(|text| text.size)
+        .collect();
+    sizes.sort_by(f64::total_cmp);
+    let size = sizes.get(sizes.len() / 2).copied().unwrap_or(10.0);
+    let side = |item: &Item| (item.rect.x0, item.rect.x1);
+    split(items.to_vec(), side, size * 0.8)
 }
 
 /// A strip can cross two columns of cards by chance; they are still columns.
@@ -354,19 +384,10 @@ fn split(mut items: Vec<Item>, side: impl Fn(&Item) -> (f64, f64), gap: f64) -> 
 
 /// Columns of running text, as in a newspaper or beside a menu.
 fn prose_columns(items: &[Item]) -> Option<Vec<Vec<Item>>> {
-    let size = items
-        .iter()
-        .filter_map(Item::text)
-        .map(|text| text.size)
-        .fold(0.0, f64::max);
-    if items.len() < 5 || size == 0.0 {
+    if items.len() < 5 {
         return None;
     }
-    let parts = split(
-        items.to_vec(),
-        |item| (item.rect.x0, item.rect.x1),
-        size * 0.8,
-    );
+    let parts = column_parts(items);
     let rows = |part: &[Item]| bands(part.to_vec()).len();
     let is_prose = |part: &Vec<Item>| {
         let texts: Vec<_> = part.iter().filter_map(Item::text).collect();
@@ -397,6 +418,8 @@ fn prose_columns(items: &[Item]) -> Option<Vec<Vec<Item>>> {
 struct Grid {
     columns: Vec<f64>,
     rows: Vec<f64>,
+    across: Vec<Edge>,
+    down: Vec<Edge>,
 }
 
 #[derive(Clone, Copy)]
@@ -456,24 +479,31 @@ fn grids(shapes: &[Shape]) -> Vec<Grid> {
         if table[group] != group {
             continue;
         }
-        let mut lines = |edges: &[Edge], offset: usize| {
-            let own: Vec<f64> = edges
-                .iter()
-                .enumerate()
-                .filter(|(index, _)| root(&mut table, offset + index) == group)
-                .map(|(_, edge)| edge.at)
-                .collect();
-            distinct(own)
+        let mut own = |edges: &[Edge], offset: usize| -> Vec<Edge> {
+            let edges = edges.iter().enumerate();
+            let edges = edges.filter(|(index, _)| root(&mut table, offset + index) == group);
+            edges.map(|(_, edge)| *edge).collect()
         };
+        let (own_across, own_down) = (own(&across, 0), own(&down, across.len()));
         let grid = Grid {
-            rows: lines(&across, 0),
-            columns: lines(&down, across.len()),
+            rows: distinct(own_across.iter().map(|edge| edge.at).collect()),
+            columns: distinct(own_down.iter().map(|edge| edge.at).collect()),
+            across: own_across,
+            down: own_down,
         };
         if grid.rows.len() >= 3 && grid.columns.len() >= 3 {
             grids.push(grid);
         }
     }
     grids
+}
+
+/// Whether a line separates two cells.
+fn is_drawn(edges: &[Edge], at: f64, sides: &[f64], cell: usize) -> bool {
+    let middle = (sides[cell] + sides[cell + 1]) / 2.0;
+    edges
+        .iter()
+        .any(|edge| (edge.at - at).abs() < SNAP * 1.5 && (edge.from..=edge.to).contains(&middle))
 }
 
 fn distinct(mut values: Vec<f64>) -> Vec<f64> {
@@ -503,8 +533,15 @@ impl Grid {
                     .windows(2)
                     .position(|pair| (pair[0]..pair[1]).contains(&at))
             };
-            let row = find(&self.rows, glyph.baseline - glyph.size * 0.3)?;
-            let column = find(&self.columns, (glyph.x0 + glyph.x1) / 2.0)?;
+            let mut row = find(&self.rows, glyph.baseline - glyph.size * 0.3)?;
+            let mut column = find(&self.columns, (glyph.x0 + glyph.x1) / 2.0)?;
+            // A cell over many columns or rows is written in the first one.
+            while column > 0 && !is_drawn(&self.down, self.columns[column], &self.rows, row) {
+                column -= 1;
+            }
+            while row > 0 && !is_drawn(&self.across, self.rows[row], &self.columns, column) {
+                row -= 1;
+            }
             Some(row * columns + column)
         };
         let mut cells: Vec<Vec<Glyph>> = vec![Vec::new(); rows * columns];
@@ -523,7 +560,8 @@ impl Grid {
         let mut cells = cells.into_iter();
         for _ in 0..rows {
             let row = cells.by_ref().take(columns);
-            table.push(row.map(|cell| segments(cell, &page.links)).collect());
+            let row = row.map(|cell| segments(cell, &page.links)).collect();
+            table.extend(unmerge(row));
         }
         table.retain(|row| row.iter().any(|cell| !cell.is_empty()));
         for column in (0..columns).rev() {
@@ -550,4 +588,39 @@ pub fn for_each_segment<'a>(
             Piece::Picture(_) => {}
         }
     }
+}
+
+/// Rows with no line between them: most cells have the same lines of text.
+fn unmerge(row: Vec<Vec<Segment>>) -> Vec<Vec<Vec<Segment>>> {
+    let starts = |cell: &Vec<Segment>| {
+        let mut lines: Vec<f64> = cell.iter().map(|segment| segment.baseline).collect();
+        lines.dedup_by(|a, b| (*a - *b).abs() < 2.0);
+        lines
+    };
+    let lines: Vec<Vec<f64>> = row.iter().map(starts).collect();
+    let used: Vec<&Vec<f64>> = lines.iter().filter(|lines| !lines.is_empty()).collect();
+    let Some(most) = used.iter().max_by_key(|lines| lines.len()) else {
+        return vec![row];
+    };
+    let near = |a: f64, b: f64| (a - b).abs() < 3.0;
+    let same = used.iter().filter(|lines| {
+        lines.len() * 3 >= most.len() * 2
+            && lines
+                .iter()
+                .all(|line| most.iter().any(|other| near(*line, *other)))
+    });
+    if most.len() < 2 || used.len() < 2 || same.count() * 3 < used.len() * 2 {
+        return vec![row];
+    }
+    let mut rows = vec![vec![Vec::new(); row.len()]; most.len()];
+    for (column, cell) in row.into_iter().enumerate() {
+        for segment in cell {
+            let distance = |line: &f64| (line - segment.baseline).abs();
+            let line = (0..most.len())
+                .min_by(|a, b| distance(&most[*a]).total_cmp(&distance(&most[*b])))
+                .unwrap_or(0);
+            rows[line][column].push(segment);
+        }
+    }
+    rows
 }

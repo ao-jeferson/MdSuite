@@ -7,7 +7,7 @@ use hayro_interpret::kurbo::{Point, Rect};
 use super::page::{Font, Glyph, Link};
 
 /// Letters further apart than this, in font sizes, are not the same sentence.
-const SEGMENT_GAP: f64 = 1.3;
+const SEGMENT_GAP: f64 = 0.95;
 const SPACE_GAP: f64 = 0.17;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,7 +57,12 @@ pub fn segments(mut glyphs: Vec<Glyph>, links: &[Link]) -> Vec<Segment> {
         // A note number or an icon sits a little off the line it belongs to.
         let line = lines.iter_mut().rev().take(4).find(|line| {
             let first = &line[0];
-            let near = 0.3 * first.size.min(glyph.size);
+            let (small, large) = (first.size.min(glyph.size), first.size.max(glyph.size));
+            let near = if small < large * 0.85 {
+                0.45 * large
+            } else {
+                0.3 * small
+            };
             (first.baseline - glyph.baseline).abs() <= near
         });
         match line {

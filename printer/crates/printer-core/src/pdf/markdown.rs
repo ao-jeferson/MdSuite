@@ -23,8 +23,12 @@ pub struct Writer {
     body_size: f64,
     /// Bold says nothing in a document that is all bold.
     has_bold_headings: bool,
+    /// Words are split at the end of a line, as in a book.
+    splits_words: bool,
     blocks: Vec<Block>,
     quoted: Vec<bool>,
+    /// The last block is a paragraph that stopped at the end of its column.
+    runs_on: bool,
 }
 
 /// Text that is still being joined from its lines.
@@ -45,6 +49,7 @@ impl Writer {
     pub fn new(pages: &[Vec<Piece>]) -> Self {
         let mut sizes: Vec<(i64, usize)> = Vec::new();
         let (mut bold, mut letters) = (0, 0);
+        let (mut lines, mut split) = (0, 0);
         for_each_segment(pages.iter().flatten(), &mut |segment| {
             let count = segment.text().chars().count();
             let size = (segment.size * 2.0).round() as i64;
@@ -53,18 +58,23 @@ impl Writer {
                 None => sizes.push((size, count)),
             }
             letters += count;
+            lines += 1;
+            split += usize::from(ends_split(&segment.text()));
             bold += if segment.is_bold() { count } else { 0 };
         });
         let body = sizes.iter().max_by_key(|(_, count)| *count);
         Self {
             body_size: body.map_or(10.0, |(size, _)| *size as f64 / 2.0),
             has_bold_headings: bold * 5 < letters * 2,
+            splits_words: split >= 3 && split * 30 >= lines,
             blocks: Vec::new(),
             quoted: Vec::new(),
+            runs_on: false,
         }
     }
 
     fn push(&mut self, block: Block, quoted: bool) {
+        self.runs_on = false;
         self.blocks.push(block);
         self.quoted.push(quoted);
     }
@@ -116,10 +126,19 @@ impl Writer {
                     continue;
                 }
                 for row in rows {
-                    self.close(&mut open);
-                    self.split_line(row);
+                    // Wide spaces, as in text that fills the column.
+                    let is_text = row.windows(2).all(|pair| {
+                        pair[1].rect.x0 - pair[0].rect.x1 < pair[0].size * 1.6
+                            && pair[0].is_bold() == pair[1].is_bold()
+                    });
+                    if is_text && !row.iter().all(Segment::is_mono) {
+                        self.line(join(row), None, right, &mut open, &mut list);
+                    } else {
+                        self.close(&mut open);
+                        self.split_line(row);
+                        list.clear();
+                    }
                 }
-                list.clear();
                 continue;
             }
             let bullet = line[0].bullet;
@@ -143,10 +162,14 @@ impl Writer {
         list: &mut Vec<f64>,
     ) {
         let start = bullet.unwrap_or(line.rect.x0);
-        let marker = if bullet.is_some() {
+        let is_title = line.is_bold() && self.heading_size(&line).is_some();
+        let marker = if is_title && bullet.is_none() {
+            None
+        } else if bullet.is_some() {
             Some("-".to_owned())
         } else {
-            marker(&line.text()).map(|(marker, length)| {
+            let found = marker(&line.text()).or_else(|| next_number(&line.text(), open.as_ref()));
+            found.map(|(marker, length)| {
                 cut_start(&mut line, length);
                 marker
             })
@@ -283,6 +306,35 @@ impl Writer {
         is_title.then_some(line.size)
     }
 
+    /// Join the lines of a paragraph. A line that ended early was broken on
+    /// purpose, because the next word would have fit.
+    fn lines_text(&self, lines: &[Segment], right: f64) -> String {
+        let mut parts: Vec<String> = Vec::new();
+        let mut spans: Vec<Span> = Vec::new();
+        for (index, line) in lines.iter().enumerate() {
+            if index > 0 {
+                let last = &lines[index - 1];
+                let text = last.text();
+                let room = right - last.rect.x1 - last.size * 0.4;
+                let is_split = ends_split(&text);
+                if (room > line.first_word && !is_split) || text.contains("....") {
+                    parts.push(spans_text(&spans));
+                    spans.clear();
+                } else if let Some(span) = spans.last_mut() {
+                    let goes_on = line.text().starts_with(char::is_lowercase);
+                    if is_split && self.splits_words && goes_on {
+                        span.text.pop();
+                    } else if !is_split {
+                        span.text.push(' ');
+                    }
+                }
+            }
+            spans.extend(line.spans.iter().cloned());
+        }
+        parts.push(spans_text(&spans));
+        parts.join("\\\n")
+    }
+
     fn close(&mut self, open: &mut Option<Open>) {
         let Some(open) = open.take() else { return };
         let quoted = open.lines[0].quoted;
@@ -291,14 +343,39 @@ impl Writer {
                 size,
                 text: heading_text(&open.lines),
             },
-            OpenKind::Paragraph => Block::Text(lines_text(&open.lines, open.right)),
+            OpenKind::Paragraph => {
+                self.paragraph(open, quoted);
+                return;
+            }
             OpenKind::Item { level, marker } => Block::Item {
                 level,
                 marker,
-                text: lines_text(&open.lines, open.right),
+                text: self.lines_text(&open.lines, open.right),
             },
         };
         self.push(block, quoted);
+    }
+
+    fn paragraph(&mut self, open: Open, quoted: bool) {
+        let text = self.lines_text(&open.lines, open.right);
+        let last = &open.lines[open.lines.len() - 1];
+        let is_full = open.lines.len() > 1 && last.rect.x1 > open.right - last.size * 4.0;
+        let runs_on = is_full && !text.ends_with(['.', ':', '!', '?', ';']);
+        // The paragraph goes on in the next column or page.
+        if self.runs_on && text.starts_with(char::is_lowercase) {
+            if let Some(Block::Text(before)) = self.blocks.last_mut() {
+                if ends_split(before) && self.splits_words {
+                    before.pop();
+                } else if !ends_split(before) {
+                    before.push(' ');
+                }
+                before.push_str(&text);
+                self.runs_on = runs_on;
+                return;
+            }
+        }
+        self.push(Block::Text(text), quoted);
+        self.runs_on = runs_on;
     }
 
     fn close_code(&mut self, code: &mut Vec<Segment>) {
@@ -491,6 +568,16 @@ fn marker(text: &str) -> Option<(String, usize)> {
     })
 }
 
+/// The number after the last one, where the print job does not say which it is.
+fn next_number(text: &str, open: Option<&Open>) -> Option<(String, usize)> {
+    let OpenKind::Item { marker, .. } = &open?.kind else {
+        return None;
+    };
+    let number: u32 = marker.strip_suffix('.')?.parse().ok()?;
+    let has_mark = text.starts_with(". ") || text.starts_with(") ");
+    has_mark.then(|| (format!("{}.", number + 1), 2))
+}
+
 fn cut_start(line: &mut Segment, mut length: usize) {
     while length > 0 && !line.spans.is_empty() {
         let span = &mut line.spans[0];
@@ -626,32 +713,19 @@ fn heading_text(lines: &[Segment]) -> String {
         span.font.bold = false;
         span.color = None;
     }
-    lines_text(&lines, f64::MIN)
+    let spans = lines.into_iter().flat_map(|mut line| {
+        if let Some(last) = line.spans.last_mut() {
+            last.text.push(' ');
+        }
+        line.spans
+    });
+    spans_text(&spans.collect::<Vec<_>>()).replacen("\\.", ".", 1)
 }
 
-/// Join the lines of a paragraph. A line that ended early was broken on
-/// purpose, because the next word would have fit.
-fn lines_text(lines: &[Segment], right: f64) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    let mut spans: Vec<Span> = Vec::new();
-    for (index, line) in lines.iter().enumerate() {
-        if index > 0 {
-            let last = &lines[index - 1];
-            let room = right - last.rect.x1 - last.size * 0.4;
-            if room > line.first_word {
-                parts.push(spans_text(&spans));
-                spans.clear();
-            } else if let Some(span) = spans.last_mut() {
-                let is_split = span.text.ends_with('-') && !span.text.ends_with(" -");
-                if !is_split {
-                    span.text.push(' ');
-                }
-            }
-        }
-        spans.extend(line.spans.iter().cloned());
-    }
-    parts.push(spans_text(&spans));
-    parts.join("\\\n")
+/// A letter and a hyphen at the end of a line.
+fn ends_split(text: &str) -> bool {
+    let text = text.strip_suffix(['-', '\u{2010}', '\u{ad}']);
+    text.is_some_and(|text| text.ends_with(char::is_alphabetic))
 }
 
 fn spans_text(spans: &[Span]) -> String {
@@ -671,12 +745,18 @@ fn spans_text(spans: &[Span]) -> String {
 }
 
 fn span_text(span: &Span) -> String {
-    let core = span.text.trim();
+    // The dots between a title and its page number.
+    let leaders = span.text.find("....").map(|start| {
+        let end = span.text[start..].trim_start_matches(['.', ' ']);
+        format!("{} … {end}", span.text[..start].trim_end())
+    });
+    let text = leaders.as_ref().unwrap_or(&span.text);
+    let core = text.trim();
     if core.is_empty() {
-        return span.text.clone();
+        return text.clone();
     }
-    let start = &span.text[..span.text.len() - span.text.trim_start().len()];
-    let end = &span.text[span.text.trim_end().len()..];
+    let start = &text[..text.len() - text.trim_start().len()];
+    let end = &text[text.trim_end().len()..];
     let mut text = if span.font.mono {
         let fence = if core.contains('`') { "``" } else { "`" };
         format!("{fence}{core}{fence}")

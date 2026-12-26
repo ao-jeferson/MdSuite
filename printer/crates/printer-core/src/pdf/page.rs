@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use hayro_interpret::font::{Glyph as PdfGlyph, GlyphRun, Type3Glyph};
+use hayro_interpret::font::{Glyph as PdfGlyph, GlyphRun, OutlineGlyph, Type3Glyph};
 use hayro_interpret::hayro_cmap::BfString;
 use hayro_interpret::hayro_syntax::object::{self, Array, Dict};
 use hayro_interpret::hayro_syntax::page::Page as PdfPage;
@@ -16,6 +16,7 @@ use hayro_interpret::{
 };
 
 use super::picture::{Picture, Pictures};
+use super::repair::Fonts;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Font {
@@ -36,6 +37,8 @@ pub struct Glyph {
     /// Share of the letter's square that is painted, where the font does not
     /// say how bold it is.
     ink: Option<f64>,
+    /// The font and the code that drew the letter.
+    pub source: Option<(u128, u32)>,
     /// `0xRRGGBB`.
     pub color: u32,
 }
@@ -69,11 +72,32 @@ pub struct Page {
 }
 
 pub fn read(data: &[u8]) -> Result<(Vec<Page>, Vec<Picture>), String> {
+    let mut memory = Memory::default();
+    let mut pages = read_pages(data, &mut memory)?;
+    memory.fonts.repair(&mut pages);
+    find_bold(&mut pages);
+    Ok((pages, memory.pictures.finish()))
+}
+
+/// Only the letters that a file draws, by font.
+pub fn fonts(data: &[u8]) -> Result<Fonts, String> {
+    let mut memory = Memory::default();
+    read_pages(data, &mut memory)?;
+    Ok(memory.fonts)
+}
+
+/// What is kept from one page to the next.
+#[derive(Default)]
+struct Memory {
+    styles: HashMap<u128, (Font, String)>,
+    ink: HashMap<u128, f64>,
+    fonts: Fonts,
+    pictures: Pictures,
+}
+
+fn read_pages(data: &[u8], memory: &mut Memory) -> Result<Vec<Page>, String> {
     let pdf = Pdf::new(data.to_vec()).map_err(|error| format!("{error:?}"))?;
     let cache = InterpreterCache::new();
-    let mut fonts = HashMap::new();
-    let mut ink = HashMap::new();
-    let mut pictures = Pictures::default();
     let mut pages = Vec::new();
     for page in pdf.pages().iter() {
         let (width, height) = page.render_dimensions();
@@ -90,15 +114,12 @@ pub fn read(data: &[u8]) -> Result<(Vec<Page>, Vec<Picture>), String> {
                 ..Page::default()
             },
             clips: vec![area],
-            fonts: &mut fonts,
-            ink: &mut ink,
-            pictures: &mut pictures,
+            memory,
         };
         interpret_page(page, &mut context, &mut reader);
         pages.push(reader.page);
     }
-    find_bold(&mut pages);
-    Ok((pages, pictures.finish()))
+    Ok(pages)
 }
 
 fn links(page: &PdfPage<'_>, transform: Affine) -> Vec<Link> {
@@ -125,9 +146,7 @@ struct Reader<'r> {
     page: Page,
     /// Visible area at each level of clipping.
     clips: Vec<Rect>,
-    fonts: &'r mut HashMap<u128, Font>,
-    ink: &'r mut HashMap<u128, f64>,
-    pictures: &'r mut Pictures,
+    memory: &'r mut Memory,
 }
 
 impl Reader<'_> {
@@ -135,29 +154,42 @@ impl Reader<'_> {
         self.clips.last().copied().unwrap_or(Rect::ZERO)
     }
 
-    fn font(&mut self, glyph: &PdfGlyph<'_>) -> Font {
-        let PdfGlyph::Outline(glyph) = glyph else {
-            return Font::default();
-        };
-        let key = glyph.identifier().font_key();
-        *self.fonts.entry(key).or_insert_with(|| {
+    fn font(&mut self, glyph: &OutlineGlyph, key: u128) -> &(Font, String) {
+        self.memory.styles.entry(key).or_insert_with(|| {
             let Some(data) = glyph.font_data() else {
-                return Font::default();
+                return Default::default();
             };
-            let name = data.postscript_name.unwrap_or_default().to_lowercase();
-            let named = |names: &[&str]| names.iter().any(|part| name.contains(part));
-            Font {
+            let name = data.postscript_name.unwrap_or_default();
+            let lower = name.to_lowercase();
+            let named = |names: &[&str]| names.iter().any(|part| lower.contains(part));
+            let font = Font {
                 bold: data.weight.is_some_and(|weight| weight >= 600)
-                    || named(&["bold", "black", "heavy"]),
+                    || named(&["bold", "black", "heavy"])
+                    || lower.ends_with("-medi"),
                 italic: data.is_italic || named(&["italic", "oblique"]),
                 mono: data.is_monospace
                     || named(&["mono", "menlo", "consol", "courier", "monaco", "typewriter"]),
-            }
+            };
+            (font, name)
         })
     }
 
+    /// Remember what the glyph looks like, and say where it is from.
+    fn source(&mut self, glyph: &OutlineGlyph, text: &str) -> (u128, u32) {
+        let (key, code) = (glyph.identifier().font_key(), glyph.char_code());
+        if !self.memory.fonts.is_known(key, code) {
+            let name = self.font(glyph, key).1.clone();
+            let advance = f64::from(glyph.advance_width().unwrap_or(500.0));
+            let outline = glyph.outline();
+            self.memory
+                .fonts
+                .add(key, &name, code, text, outline, advance);
+        }
+        (key, code)
+    }
+
     fn ink_of<'a>(&mut self, glyph: &Type3Glyph<'a>, paint: &Paint<'a>) -> f64 {
-        *self.ink.entry(glyph.cache_key()).or_insert_with(|| {
+        *self.memory.ink.entry(glyph.cache_key()).or_insert_with(|| {
             let mut meter = InkMeter(0.0);
             glyph.interpret(&mut meter, Affine::IDENTITY, Affine::IDENTITY, paint);
             meter.0
@@ -210,6 +242,17 @@ impl<'a> Device<'a> for Reader<'_> {
         let color = solid(&props.paint).unwrap_or(0);
         let clip = self.clip();
         for glyph in run.glyphs() {
+            let text: String = match glyph.as_unicode() {
+                Some(BfString::Char(c)) => c.to_string(),
+                Some(BfString::String(text)) => text,
+                None => String::new(),
+            };
+            let text: String = text.chars().filter(|c| is_text(*c)).map(letters).collect();
+            // Letters out of sight count too, to tell how the font is numbered.
+            let source = match &**glyph {
+                PdfGlyph::Outline(glyph) => Some(self.source(glyph, &text)),
+                PdfGlyph::Type3(_) => None,
+            };
             let transform = props.transform * glyph.transform();
             let start = transform * Point::ZERO;
             // Glyph space has a thousand units to the font size.
@@ -226,26 +269,25 @@ impl<'a> Device<'a> for Reader<'_> {
             if size < 0.5 || is_turned || !clip.contains(middle) {
                 continue;
             }
-            let text = match glyph.as_unicode() {
-                Some(BfString::Char(c)) => c.to_string(),
-                Some(BfString::String(text)) => text,
-                None => String::new(),
-            };
-            let mut font = self.font(glyph);
+            let mut font = Font::default();
+            let mut ink = None;
+            match &**glyph {
+                PdfGlyph::Outline(glyph) => {
+                    font = self.font(glyph, glyph.identifier().font_key()).0
+                }
+                PdfGlyph::Type3(glyph) => ink = Some(self.ink_of(glyph, &props.paint)),
+            }
             // A font with no italic is printed slanted.
             font.italic |= up.x > size * 0.1;
-            let ink = match &**glyph {
-                PdfGlyph::Type3(glyph) => Some(self.ink_of(glyph, &props.paint)),
-                PdfGlyph::Outline(_) => None,
-            };
             self.page.glyphs.push(Glyph {
-                text: text.chars().filter(|c| is_text(*c)).collect(),
+                text,
                 x0: start.x.min(end.x),
                 x1: start.x.max(end.x),
                 baseline: start.y,
                 size,
                 font,
                 ink,
+                source,
                 color,
             });
         }
@@ -265,7 +307,7 @@ impl<'a> Device<'a> for Reader<'_> {
         let Image::Raster(image) = image else {
             return;
         };
-        if let Some(picture) = self.pictures.add(&image, rect) {
+        if let Some(picture) = self.memory.pictures.add(&image, rect) {
             self.page.pictures.push(PlacedPicture { rect, picture });
         }
     }
@@ -345,4 +387,17 @@ fn solid(paint: &Paint<'_>) -> Option<u32> {
 fn is_text(c: char) -> bool {
     !matches!(c, '\u{E000}'..='\u{F8FF}' | '\u{F0000}'..='\u{10FFFF}' | '\u{FFFD}')
         && (c == ' ' || !c.is_control())
+}
+
+/// Joined letters as the letters they stand for.
+fn letters(c: char) -> String {
+    match c {
+        '\u{FB00}' => "ff".into(),
+        '\u{FB01}' => "fi".into(),
+        '\u{FB02}' => "fl".into(),
+        '\u{FB03}' => "ffi".into(),
+        '\u{FB04}' => "ffl".into(),
+        '\u{FB05}' | '\u{FB06}' => "st".into(),
+        c => c.into(),
+    }
 }

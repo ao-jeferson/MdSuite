@@ -33,9 +33,9 @@ jobs:
           components: rustfmt, clippy
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev
-      - run: cargo fmt -p mdsuite-engine -p mdsuite-ffi -p mdsuite-reader -- --check
-      - run: cargo clippy --locked --release -p mdsuite-engine -p mdsuite-ffi -p mdsuite-reader --all-targets -- -D warnings
-      - run: cargo test --locked --release -p mdsuite-engine -p mdsuite-ffi -p mdsuite-reader
+      - run: cargo fmt -p mdsuite-engine -p mdsuite-ffi -p mdsuite-desktop -p mdsuite-reader -- --check
+      - run: cargo clippy --locked --release -p mdsuite-engine -p mdsuite-ffi -p mdsuite-desktop -p mdsuite-reader --all-targets -- -D warnings
+      - run: cargo test --locked --release -p mdsuite-engine -p mdsuite-ffi -p mdsuite-desktop -p mdsuite-reader
       - run: cargo build --locked --release -p mdsuite-reader
       - uses: actions/upload-artifact@v4
         with:

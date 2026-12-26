@@ -8,7 +8,7 @@ Application -> native print queue -> OS adapter -> Rust core -> native Save dial
 
 ## Shared core
 
-The core currently accepts UTF-8 plain text, Markdown, and PDF. PDF text extraction is local and bounded to 256 MiB. It does not write files or make network requests. Its C ABI is intended for platform front ends.
+The core currently accepts UTF-8 plain text, Markdown, and PDF. PDF reading is local and bounded to 256 MiB. The core interprets the page (glyphs, lines, boxes, pictures) and rebuilds headings, lists, tables, code, quotes, columns, cards, links, colors, and reading order from their position. Pictures are saved in a `<name>-images` folder beside the document. macOS writes wrong characters for joined letters, alternate digits, and icons, so those are recognized by comparing their drawings; symbols that match no letter are left out. The core itself does not write files or make network requests. Its C ABI is intended for platform front ends.
 
 The native **Keep formatting** checkbox is enabled by default. Checked, the core organizes headings, lists, quotes, and paragraphs; unchecked, it retains extracted text without report formatting. The print pipeline may flatten styling or structure before the core receives the job; the core cannot recreate information that is no longer present. Scanned PDFs require OCR, which remains on the roadmap.
 

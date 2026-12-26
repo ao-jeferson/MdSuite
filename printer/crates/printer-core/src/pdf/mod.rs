@@ -7,6 +7,7 @@ mod margin;
 mod markdown;
 mod page;
 mod picture;
+mod repair;
 mod text;
 
 use layout::Piece;
