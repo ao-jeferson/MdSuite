@@ -11,7 +11,7 @@ Suíte Markdown nativa sobre um motor único em Rust.
 | Leitor para Android | [`apps/android`](apps/android) | Jetpack Compose |
 | Impressora `.md` | [`printer`](printer/README.pt-BR.md) | Protótipos para macOS, Windows, Linux e Android |
 
-Veja a [arquitetura](docs/architecture.md). A primeira interface de computador, em egui, continua em [`apps/reader`](apps/reader).
+Veja a [arquitetura](docs/architecture.md) e [como publicar uma versão](docs/releases.md). A primeira interface de computador, em egui, continua em [`apps/reader`](apps/reader).
 
 ## Leitor para Linux
 

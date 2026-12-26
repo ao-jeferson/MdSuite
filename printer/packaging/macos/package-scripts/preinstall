@@ -1,0 +1,17 @@
+#!/bin/bash
+# Stop a previous version, and remove one that install.sh added for this person.
+label=io.github.ao-jeferson.mdsuite.printer
+person=$(stat -f %Su /dev/console)
+id=$(id -u "$person")
+home=$(dscl . -read "/Users/$person" NFSHomeDirectory | sed 's/^[^:]*: //')
+
+launchctl bootout "gui/$id/$label" 2>/dev/null
+for _ in $(seq 50); do
+  launchctl print "gui/$id/$label" >/dev/null 2>&1 || break
+  sleep 0.1
+done
+if [[ -n "$home" ]]; then
+  rm -f "$home/Library/LaunchAgents/$label.plist"
+  rm -rf "$home/Library/Application Support/MdSuite/Printer"
+fi
+exit 0
