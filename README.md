@@ -1,77 +1,48 @@
 # MdSuite
 
-Suíte Markdown nativa sobre um motor único em Rust.
+**Read and print Markdown with native apps on every system.**
 
-| Parte | Pasta | Estado |
+MdSuite is an open source Markdown suite built on a single Rust engine. It has a native reader for macOS, Windows, Linux and Android, and a virtual printer that turns any document into a `.md` file from the print dialog.
+
+Leia em português: [README.pt-BR.md](README.pt-BR.md).
+
+| Part | Folder | Status |
 |---|---|---|
-| Motor | [`crates/mdsuite-engine`](crates/mdsuite-engine) | Usado pelo leitor e pela impressora |
-| Leitor para Mac, iPhone e iPad | [`apps/apple`](apps/apple) | SwiftUI |
-| Leitor para Linux | [`apps/linux`](apps/linux) | GTK 4 e libadwaita |
-| Leitor para Windows | [`apps/windows`](apps/windows) | WinUI 3 |
-| Leitor para Android | [`apps/android`](apps/android) | Jetpack Compose |
-| Impressora `.md` | [`printer`](printer/README.pt-BR.md) | Protótipos para macOS, Windows, Linux e Android |
+| Engine | [`crates/mdsuite-engine`](crates/mdsuite-engine) | Used by the reader and the printer |
+| Reader for Mac, iPhone and iPad | [`apps/apple`](apps/apple) | SwiftUI |
+| Reader for Linux | [`apps/linux`](apps/linux) | GTK 4 and libadwaita |
+| Reader for Windows | [`apps/windows`](apps/windows) | WinUI 3 |
+| Reader for Android | [`apps/android`](apps/android) | Jetpack Compose |
+| `.md` printer | [`printer`](printer/README.md) | Prototypes for macOS, Windows, Linux and Android |
 
-Veja a [arquitetura](docs/architecture.md) e [como publicar uma versão](docs/releases.md). A primeira interface de computador, em egui, continua em [`apps/reader`](apps/reader).
+See the [architecture](docs/architecture.md) and [how to publish a release](docs/releases.md). The first desktop reader, built with egui, remains in [`apps/reader`](apps/reader).
 
-## Leitor para Linux
+## Getting started
 
-Requer Rust 1.95 ou posterior, GTK 4.14 e libadwaita 1.5 (Ubuntu 24.04 ou equivalente). No Debian e no Ubuntu, instale `libgtk-4-dev` e `libadwaita-1-dev`.
+Each platform has its own build steps. The Portuguese README has the full commands for each one:
 
-```sh
-cargo run --release -p mdsuite-linux -- arquivo.md
-apps/linux/install.sh --default
-```
+- Linux: `cargo run --release -p mdsuite-linux -- file.md`
+- Windows: `dotnet publish apps/windows/MdSuite.csproj -c Release -r win-x64 -p:Platform=x64`
+- Mac: `apps/apple/macos/install.sh --default`
+- Android: see [`.github/workflows/android.yml`](.github/workflows/android.yml)
 
-O segundo comando instala o leitor em `~/.local`, sem `sudo`, e o torna o aplicativo padrão para `.md`. Sem `--default`, ele só instala.
+## What the readers do
 
-## Leitor para Windows
+- Open a file or a whole folder, from the buttons, from the keyboard, by drag and drop or from the command line.
+- Show tables, task lists, footnotes, syntax-highlighted code and local images.
+- Reload the file when another program changes it.
+- Do not access the network. Remote images appear as links, and links never launch programs.
 
-Requer o SDK do .NET 10, o Rust e as ferramentas de C++ do Visual Studio.
-
-```powershell
-dotnet publish apps/windows/MdSuite.csproj -c Release -r win-x64 -p:Platform=x64 -o out/MdSuite
-out/MdSuite/MdSuite.exe arquivo.md
-```
-
-A pasta `out/MdSuite` roda sem instalar nada. Para ARM, use `win-arm64` e `ARM64`. Ainda não há instalador nem assinatura.
-
-## Leitor para Android
-
-Veja os comandos em [`.github/workflows/android.yml`](.github/workflows/android.yml), que também abre o leitor em um emulador. Ainda não há versão assinada para instalação.
-
-## O que os leitores fazem
-
-- Abre um arquivo ou uma pasta inteira pelos botões, por `Ctrl+O` e `Ctrl+Shift+O`, arrastando para a janela ou pela linha de comando.
-- Ao abrir uma pasta, lista os arquivos Markdown dela e das subpastas, com filtro por nome. Pastas ocultas, `node_modules` e `target` ficam de fora.
-- Mostra tabelas, listas de tarefas, notas de rodapé, código colorido e imagens locais.
-- Recarrega o arquivo quando outro programa o altera.
-- Não acessa a rede sozinho: imagens remotas aparecem como link. Links do documento nunca abrem programas.
-
-## Mac, iPhone e iPad
-
-Requer o Xcode 26 ou posterior e o [rustup](https://rustup.rs). Para instalar no Mac:
-
-```sh
-apps/apple/macos/install.sh --default
-printer/packaging/macos/install.sh --default
-```
-
-O primeiro comando instala o `MdSuite.app` em `/Applications` e o torna o aplicativo padrão para `.md`. O segundo adiciona a impressora "Markdown Virtual Printer", que aparece no diálogo de impressão de qualquer aplicativo, e a torna padrão. Sem `--default`, eles só instalam. Para remover a impressora, use `printer/packaging/macos/uninstall.sh`.
-
-Para o iPhone e o iPad:
-
-```sh
-rustup target add aarch64-apple-ios aarch64-apple-ios-sim
-open apps/apple/MdSuite.xcodeproj
-```
-
-Escolha um simulador e clique em Run. Para usar um aparelho, escolha antes o seu time em Signing & Capabilities. O iOS libera só o arquivo ou a pasta que você escolheu, então as imagens aparecem como texto.
-
-## Testes
+## Tests
 
 ```sh
 cargo test -p mdsuite-engine -p mdsuite-ffi -p mdsuite-reader -p printer-core -p mdvp-ipp-adapter
-cargo test --release -p mdsuite-reader -- --ignored --nocapture   # mede um arquivo grande
 ```
 
-A fonte Source Sans 3, incluída no leitor, usa a licença [OFL 1.1](apps/reader/assets/SourceSans3-OFL.txt). O restante usa a [licença MIT](LICENSE).
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Report security problems privately, as described in [SECURITY.md](SECURITY.md). This project follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+The code is under the [MIT license](LICENSE). The Source Sans 3 font, included in the reader, is under the [OFL 1.1](apps/reader/assets/SourceSans3-OFL.txt).
